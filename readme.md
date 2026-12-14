@@ -1,76 +1,157 @@
-# Student Performance ML
+# Advanced Student Performance Prediction & Explainable AI
 
-A beginner-friendly machine-learning project that predicts whether a student may be at risk of failing a Mathematics course.
+An early-warning, decision-support prototype that identifies academically at-risk students and explains the factors behind each prediction.
 
-This project is designed to practise a complete supervised machine-learning workflow: data exploration, preprocessing, train/test splitting, model training, evaluation, comparison, prediction, and model saving.
+This repository is evolving from a Phase 0 notebook baseline into a **reproducible machine-learning system** spanning classical ML, explainable AI, and MLOps — suitable as a primary portfolio project for traditional ML Engineering internship applications.
+
+> **Human oversight required.** Predictions must not drive automatic decisions about students. This is a decision-support prototype only.
 
 ## Objective
 
-Build a binary classification model that predicts whether a student is at risk of failing the final course grade.
+Develop a binary early-warning classifier that flags students at risk of failing a Mathematics course and surfaces feature-level explanations for each prediction.
 
-The target is created from the final grade:
+The target is derived from the final grade:
 
 - `0` — Not at risk: final grade (`G3`) is 10 or above
 - `1` — At risk: final grade (`G3`) is below 10
 
+## Why this project
+
+Rather than stopping at a Logistic Regression vs Random Forest comparison, the roadmap turns that baseline into a complete system: leak-safe pipelines, imbalance handling, hyperparameter search, explainability, experiment tracking, serving, and a risk dashboard.
+
+Research questions under investigation:
+
+- Which features contribute most to identifying academically at-risk students?
+- Does XGBoost (or LightGBM) outperform Random Forest?
+- Does handling class imbalance improve recall of the at-risk class?
+- How does changing the classification threshold affect false positives?
+- Are the model's predictions reliable across different student groups?
+
 ## Dataset
 
-This project uses the **Student Performance** dataset from the UCI Machine Learning Repository.
+**Student Performance** (UCI Machine Learning Repository).
 
 - Dataset page: https://archive.ics.uci.edu/dataset/320/student+performance
-- Initial file: `student-mat.csv`
-- Subject: Mathematics
+- Primary file: `data/student-mat.csv` (Mathematics)
 - Records: 395 students
-- Original target: `G3`, the final grade from 0 to 20
+- Original target: `G3` (final grade, 0–20)
 
-The dataset includes demographic, family, educational, social, attendance, and study-related attributes.
+Attributes cover demographic, family, educational, social, attendance, and study-related factors.
 
-> Note: `G1` and `G2` are first- and second-period grades and strongly correlate with the final grade `G3`. The primary early-risk experiment will exclude `G1`, `G2`, and `G3` from input features to reduce target leakage and make the prediction task more realistic.
+> **Leakage control:** `G1` and `G2` (period grades) strongly correlate with `G3`. The primary early-risk experiment excludes `G1`, `G2`, and `G3` from model inputs so the task stays realistic for early warning.
 
-## Planned workflow
+## Current status — Phase 0 (implemented)
 
-1. Load and inspect the dataset.
-2. Check data types, duplicates, missing values, and class distribution.
-3. Create the binary `at_risk` target.
-4. Perform exploratory data analysis and visualizations.
-5. Encode categorical features and prepare numeric features.
-6. Split the data into training and testing sets.
-7. Train a Logistic Regression baseline model.
-8. Train and compare a Random Forest Classifier.
-9. Evaluate models using accuracy, precision, recall, F1-score, ROC-AUC, and a confusion matrix.
-10. Select the final model based on performance and interpretability.
-11. Save the final pipeline using Joblib.
-12. Demonstrate predictions on unseen sample data.
+End-to-end notebook workflow in [`notebooks/book.ipynb`](notebooks/book.ipynb):
 
-## Tech stack
+- Load Mathematics data, integrity checks, EDA
+- Create leakage-safe `at_risk` target
+- Train Logistic Regression and Random Forest via scikit-learn pipelines
+- Compare metrics and save the selected pipeline with Joblib
 
-- Python
-- Pandas and NumPy
-- Matplotlib and Seaborn
-- Scikit-learn
-- Joblib
-- Jupyter Notebook
+Automated checks live in [`tests/test_workflow.py`](tests/test_workflow.py).
+
+### Phase 0 baseline (documented — to beat)
+
+Fixed stratified 80/20 split; features exclude `G1`, `G2`, and `G3`:
+
+| Model | Accuracy | Precision (at risk) | Recall (at risk) | F1 (at risk) | ROC-AUC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Logistic Regression | 0.696 | 0.571 | 0.308 | 0.400 | 0.715 |
+| Random Forest | 0.709 | 0.571 | 0.462 | **0.511** | 0.692 |
+
+Random Forest was selected for the initial saved artifact (`models/student_risk_pipeline.joblib`, gitignored) because of stronger at-risk recall and F1, plus better five-fold training CV summary. These are estimates on a small public dataset — not evidence for real educational decisions.
+
+The Portuguese dataset and merged-student analysis remain reserved for later experiments.
+
+## Target architecture
+
+```mermaid
+flowchart LR
+  dataset[StudentDataset]
+  eda[DataValidationAndEDA]
+  split[TrainTestSplit]
+  prep[PreprocessingPipeline]
+  feats[FeatureEngineering]
+  train[ModelTrainingAndCV]
+  optuna[HyperparameterOptimization]
+  testEval[FinalTestEvaluation]
+  shap[SHAPExplainability]
+  registry[ModelRegistry]
+  api[FastAPIInference]
+  dash[StudentRiskDashboard]
+
+  dataset --> eda --> split --> prep --> feats --> train --> optuna --> testEval --> shap --> registry --> api --> dash
+```
+
+**Anti-leakage rule:** apply preprocessing, resampling, and feature selection **only within training folds** — never fit them on the full dataset or the held-out test set before evaluation.
+
+## Planned system components
+
+| Component | Proposed implementation | Status |
+| --- | --- | --- |
+| Data analysis | EDA, missing values, correlations, outlier analysis | Phase 0 (notebook) |
+| Preprocessing | Scikit-learn `Pipeline`, `ColumnTransformer` | Phase 0 (basic) |
+| Feature engineering | Academic and behavioural features available at prediction time | Planned |
+| Baseline models | Dummy Classifier, Logistic Regression | Partial (LR done) |
+| Advanced models | Random Forest, XGBoost, LightGBM | Partial (RF done) |
+| Class imbalance | Class weighting, SMOTE where appropriate | Planned |
+| Validation | Stratified K-Fold (grouped/temporal if appropriate) | Planned |
+| Hyperparameter tuning | Optuna | Planned |
+| Explainable AI | SHAP, permutation importance | Planned |
+| Model evaluation | Precision, recall, F1, PR-AUC, ROC-AUC | Partial |
+| Experiment tracking | MLflow | Planned |
+| Model serving | FastAPI | Planned |
+| Frontend | Next.js student risk dashboard | Planned |
+| Deployment | Docker, GitHub Actions | Planned |
+
+## Evidence to publish on GitHub
+
+As later phases land, this repo should show:
+
+- Model comparison tables (vs the Phase 0 F1 **0.511** baseline)
+- Confusion matrices and learning curves
+- SHAP visualizations and permutation importance
+- Experiment logs (MLflow)
+- Reproducible training scripts under `src/`
+- A model card under `docs/`
 
 ## Project structure
 
 ```text
-student-performance-ml/
-├── data/          # Dataset files; raw data is excluded from Git
-├── models/        # Saved model artifacts; excluded from Git
-├── notebooks/     # EDA and model-training notebooks
-├── tests/         # Automated workflow validation
+ML01-intern/
+├── data/                      # Dataset files (raw CSV excluded from Git)
+├── notebooks/                 # Phase 0 EDA and baseline training
+├── src/student_risk/          # Planned: data, features, models, evaluate, explain
+├── api/                       # Planned: FastAPI inference service
+├── frontend/                  # Planned: Next.js risk dashboard
+├── experiments/               # Planned: Optuna / run artifacts (local)
+├── reports/figures/           # Planned: published plots for GitHub
+├── docs/                      # Planned: model card and design notes
+├── models/                    # Saved model artifacts (gitignored)
+├── tests/                     # Workflow and future unit tests
+├── .github/workflows/         # Planned: CI
+├── docker/                    # Planned: container assets
 ├── .gitignore
-├── README.md
+├── readme.md
 └── requirements.txt
 ```
+
+Folders marked *Planned* are scaffolded now; implementation comes in later phases.
+
+## Tech stack
+
+**In use (Phase 0):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, Joblib, Jupyter.
+
+**Planned:** XGBoost, LightGBM, imbalanced-learn (SMOTE), Optuna, SHAP, MLflow, FastAPI, Next.js, Docker, GitHub Actions.
 
 ## Setup
 
 Clone the repository:
 
 ```bash
-git clone https://github.com/YOUR_GITHUB_USERNAME/student-performance-ml.git
-cd student-performance-ml
+git clone https://github.com/YOUR_GITHUB_USERNAME/ML01-intern.git
+cd ML01-intern
 ```
 
 Create and activate a virtual environment:
@@ -79,72 +160,46 @@ Create and activate a virtual environment:
 python -m venv .venv
 ```
 
-Install project dependencies:
+On Windows (PowerShell):
+
+```powershell
+.\.venv\Scripts\Activate.ps1
+```
+
+On macOS / Linux:
+
+```bash
+source .venv/bin/activate
+```
+
+Install dependencies:
 
 ```bash
 python -m pip install -r requirements.txt
 ```
 
-Launch Jupyter Notebook:
+Launch Jupyter and open `notebooks/book.ipynb`:
 
 ```bash
 jupyter notebook
 ```
 
-Run the automated workflow checks:
+Run automated workflow checks:
 
 ```bash
 python -m unittest discover -s tests -v
 ```
 
-## Status
+## Limitations
 
-The first end-to-end notebook workflow is implemented in `notebooks/book.ipynb`.
-It loads the Mathematics dataset, performs integrity checks and exploratory
-analysis, creates the leakage-safe `at_risk` target, trains two classification
-pipelines, compares their metrics, and saves the selected pipeline with Joblib.
-
-The Portuguese dataset and merged-student analysis are reserved for a later
-experiment.
-
-## Initial results
-
-Using a fixed, stratified 80/20 split and excluding `G1`, `G2`, and `G3` from
-the model features, the initial test results were:
-
-| Model | Accuracy | Precision (at risk) | Recall (at risk) | F1 (at risk) | ROC-AUC |
-| --- | ---: | ---: | ---: | ---: | ---: |
-| Logistic Regression | 0.696 | 0.571 | 0.308 | 0.400 | 0.715 |
-| Random Forest | 0.709 | 0.571 | 0.462 | 0.511 | 0.692 |
-
-Random Forest was selected for the initial saved pipeline because it produced
-the stronger at-risk recall and F1 score, and also performed better in the
-five-fold training cross-validation summary. These results are estimates from
-a small dataset and should not be treated as evidence for real educational
-decisions.
-
-The generated artifact is saved locally as
-`models/student_risk_pipeline.joblib` and is excluded from Git.
-
-The notebook also demonstrates predictions on synthetic feature-only student
-profiles. These profiles do not contain `G1`, `G2`, `G3`, or any target value.
-
-## Limitations and future work
-
-The risk threshold is fixed at `G3 < 10` because this is the project definition;
-a grade of exactly 10 is classified as not at risk. Threshold tuning, probability
-calibration, and cost-sensitive evaluation could produce different decisions.
-
-The dataset is small and includes demographic, family, and socioeconomic proxy
-variables. Performance may vary across groups, and this project does not include
-a formal fairness audit or external validation. Portuguese-course data, merged
-student analysis, threshold analysis, and fairness evaluation are future
-experiments, not production features.
+- Risk threshold is fixed at `G3 < 10` (a grade of exactly 10 is not at risk). Threshold tuning, calibration, and cost-sensitive evaluation may change operating decisions.
+- The dataset is small and includes demographic, family, and socioeconomic proxy variables. Performance may vary across groups; a formal fairness audit and external validation are not yet included.
+- Phase 0 metrics are a documented baseline, not a production claim.
 
 ## Educational-use disclaimer
 
-This is an educational machine-learning project using a limited public dataset. It must not be used to make real decisions about student admission, grading, placement, discipline, financial aid, or access to educational opportunities. The model may be inaccurate, biased, or unsuitable in other contexts and must not replace qualified human judgment.
+This is an educational machine-learning project using a limited public dataset. It must **not** be used to make real decisions about student admission, grading, placement, discipline, financial aid, or access to educational opportunities. Predictions must not trigger automatic interventions. The model may be inaccurate, biased, or unsuitable in other contexts and must not replace qualified human judgment.
 
 ## License
 
-This project is intended for educational and portfolio purposes.
+Educational and portfolio use.
