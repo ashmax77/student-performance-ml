@@ -133,7 +133,7 @@ ML01-intern/
 ├── .github/workflows/         # Planned: CI
 ├── docker/                    # Planned: container assets
 ├── .gitignore
-├── readme.md
+├── README.md
 └── requirements.txt
 ```
 
