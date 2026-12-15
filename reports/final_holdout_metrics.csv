@@ -1,0 +1,2 @@
+model,tuner,tuning_scoring,tuning_best_score,precision,recall,f1,roc_auc,pr_auc,phase0_rf_f1,f1_minus_phase0,beats_phase0_f1
+random_forest,grid,pr_auc,0.5572366322724295,0.6111111111111112,0.4230769230769231,0.5,0.7641509433962265,0.6020357138082341,0.511,-0.01100000000000001,False
