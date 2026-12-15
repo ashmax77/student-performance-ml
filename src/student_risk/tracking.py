@@ -318,3 +318,71 @@ def register_logged_model(
         "model_uri": f"models:/{registered_model_name}@{alias}",
         "source_run_id": run_id,
     }
+
+
+def train_log_and_register_from_yaml(
+    config_path: Path | str | None = None,
+    split: TrainTestSplit | None = None,
+    *,
+    random_state: int = RANDOM_STATE,
+    threshold: float = 0.5,
+    tracking_uri: str | Path | None = None,
+    experiment_name: str = DEFAULT_EXPERIMENT_NAME,
+    registered_model_name: str = DEFAULT_REGISTERED_MODEL_NAME,
+    alias: str = DEFAULT_MODEL_ALIAS,
+    register: bool = True,
+    run_name: str | None = None,
+) -> dict[str, Any]:
+    """
+    End-to-end: evaluate holdout → MLflow run → artifacts → optional registry.
+
+    Returns a dict with run_id, metrics, logged artifacts, and registry info.
+    """
+    from .tuning import load_tune_result
+
+    path = Path(config_path) if config_path is not None else DEFAULT_BEST_PARAMS_PATH
+    payload = load_tune_result(path)
+    model_name = str(payload["model_name"])
+    best_params = dict(payload["best_params"])
+    tuner = str(payload.get("tuner", ""))
+
+    run_id, metrics = run_and_log_final_holdout_from_yaml(
+        path,
+        split,
+        random_state=random_state,
+        threshold=threshold,
+        tracking_uri=tracking_uri,
+        experiment_name=experiment_name,
+        run_name=run_name,
+    )
+    artifacts = log_artifacts_for_final_holdout(
+        run_id,
+        model_name,
+        best_params,
+        tuner=tuner,
+        config_path=path,
+        split=split,
+        random_state=random_state,
+        tracking_uri=tracking_uri,
+        experiment_name=experiment_name,
+    )
+    registry: dict[str, str] | None = None
+    if register:
+        registry = register_logged_model(
+            run_id,
+            registered_model_name=registered_model_name,
+            alias=alias,
+            tracking_uri=tracking_uri,
+            experiment_name=experiment_name,
+        )
+    return {
+        "run_id": run_id,
+        "metrics": metrics,
+        "artifacts": artifacts,
+        "registry": registry,
+        "tracking_uri": configure_tracking(
+            tracking_uri, experiment_name=experiment_name
+        ),
+        "model_name": model_name,
+        "tuner": tuner,
+    }

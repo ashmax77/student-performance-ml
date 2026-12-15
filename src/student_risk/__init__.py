@@ -58,6 +58,7 @@ from .tracking import (
     log_run_artifacts,
     register_logged_model,
     run_and_log_final_holdout_from_yaml,
+    train_log_and_register_from_yaml,
 )
 from .models import (
     ADVANCED_MODEL_NAMES,
@@ -160,6 +161,7 @@ __all__ = [
     "register_logged_model",
     "run_and_log_final_holdout_from_yaml",
     "run_baseline_experiment",
+    "train_log_and_register_from_yaml",
     "run_eda",
     "save_best_from_comparison",
     "save_final_evaluation_figures",
