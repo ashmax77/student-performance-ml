@@ -1,4 +1,6 @@
 from __future__ import annotations
+
+from pathlib import Path
 from typing import Any
 
 import pandas as pd
@@ -13,13 +15,23 @@ from sklearn.metrics import (
 )
 from sklearn.model_selection import StratifiedKFold, cross_validate
 
-from .models import build_baseline_pipelines, fit_baseline_models, load_split_for_training
+from .data import PROJECT_ROOT
+from .models import (
+    ADVANCED_MODEL_NAMES,
+    PipelineLike,
+    build_advanced_pipelines,
+    build_baseline_pipelines,
+    fit_baseline_models,
+    load_split_for_training,
+)
 from .split import RANDOM_STATE, TrainTestSplit
 
-# Phase 0 notebook holdout F1 for at-risk class (Random Forest) — documented baseline to beat.
 PHASE0_RF_F1_AT_RISK = 0.511
 
 N_CV_SPLITS = 5
+DEFAULT_BEST_PARAMS_PATH = (
+    PROJECT_ROOT / "configs" / "best_params_random_forest_grid.yaml"
+)
 DEFAULT_CV_SCORING = {
     "f1": make_scorer(f1_score, zero_division=0),
     "precision": make_scorer(precision_score, zero_division=0),
@@ -212,3 +224,87 @@ def run_baseline_experiment(
         tables["holdout_smote"] = add_phase0_comparison(holdout_smote)
 
     return tables
+
+def fit_tuned_advanced_pipeline(
+    model_name: str,
+    best_params: dict[str, Any],
+    split: TrainTestSplit | None = None,
+    *,
+    random_state: int = RANDOM_STATE,
+) -> PipelineLike:
+    if model_name not in ADVANCED_MODEL_NAMES:
+        raise ValueError(
+            f"Unknown model '{model_name}'. Expected one of {ADVANCED_MODEL_NAMES}."
+        )
+    if not isinstance(best_params, dict) or not best_params:
+        raise ValueError("best_params must be a non-empty mapping.")
+
+    if split is None:
+        _, _, split = load_split_for_training(random_state=random_state)
+
+    pipelines = build_advanced_pipelines(
+        split.X_train,
+        split.y_train,
+        random_state=random_state,
+    )
+    pipeline = pipelines[model_name].set_params(**best_params)
+    pipeline.fit(split.X_train, split.y_train)
+    return pipeline
+
+def evaluate_tuned_holdout(
+    model_name: str,
+    best_params: dict[str, Any],
+    split: TrainTestSplit | None = None,
+    *,
+    random_state: int = RANDOM_STATE,
+    tuner: str | None = None,
+    tuning_score: float | None = None,
+    tuning_scoring: str | None = None,
+) -> pd.DataFrame:
+    if split is None:
+        _, _, split = load_split_for_training(random_state=random_state)
+
+    pipeline = fit_tuned_advanced_pipeline(
+        model_name,
+        best_params,
+        split,
+        random_state=random_state,
+    )
+    predictions = pipeline.predict(split.X_test)
+    probabilities = pipeline.predict_proba(split.X_test)[:, 1]
+    metrics = compute_classification_metrics(split.y_test, predictions, probabilities)
+
+    row: dict[str, Any] = {
+        "model": model_name,
+        "tuner": tuner if tuner is not None else "",
+        "tuning_scoring": tuning_scoring if tuning_scoring is not None else "",
+        "tuning_best_score": (
+            float(tuning_score) if tuning_score is not None else float("nan")
+        ),
+        **metrics,
+    }
+    results = pd.DataFrame([row]).set_index("model")
+    return add_phase0_comparison(results)
+
+def evaluate_final_holdout_from_yaml(
+    path: Path | str | None = None,
+    split: TrainTestSplit | None = None,
+    *,
+    random_state: int = RANDOM_STATE,
+) -> pd.DataFrame:
+
+    from .tuning import load_tune_result
+
+    config_path = Path(path) if path is not None else DEFAULT_BEST_PARAMS_PATH
+    payload = load_tune_result(config_path)
+    return evaluate_tuned_holdout(
+        str(payload["model_name"]),
+        dict(payload["best_params"]),
+        split,
+        random_state=random_state,
+        tuner=str(payload.get("tuner", "")),
+        tuning_score=(
+            float(payload["best_score"]) if "best_score" in payload else None
+        ),
+        tuning_scoring=str(payload.get("scoring", "")),
+    )
