@@ -140,6 +140,28 @@ uvicorn api.main:app --reload
 # docs http://127.0.0.1:8000/docs
 ```
 
+### Phase 8 — Next.js student risk UI (implemented)
+
+Branch: `feat/risk-dashboard`
+
+| Node | Implementation |
+| --- | --- |
+| **App shell** | [`frontend/`](frontend/) — Next.js App Router “Early Signal” UI; proxies FastAPI via `/api/backend/health` and `/api/backend/predict` |
+| **Predict form** | v1 base features only (no `G1`/`G2`/`G3`); optional threshold (default **0.45**) |
+| **Result view** | At-risk class, probability, threshold, plus live model meta from `/health` |
+
+```bash
+# terminal 1 — API
+uvicorn api.main:app --reload
+
+# terminal 2 — UI
+cd frontend
+cp .env.example .env.local   # optional; defaults to http://127.0.0.1:8000
+npm install
+npm run dev
+# open http://127.0.0.1:3000
+```
+
 ### Phase 0 baseline (documented — to beat)
 
 Fixed stratified 80/20 split; features exclude `G1`, `G2`, and `G3`:
@@ -192,7 +214,7 @@ flowchart LR
 | Model evaluation | Precision, recall, F1, PR-AUC, ROC-AUC + threshold analysis + final holdout | Phase 5 (done) |
 | Experiment tracking | Official MLflow (local `mlruns/` + Model Registry alias) | Phase 6 (done) |
 | Model serving | FastAPI (`/predict`, `/health`) + champion load | Phase 7 (done) |
-| Frontend | Next.js student risk dashboard | Planned |
+| Frontend | Next.js “Early Signal” risk UI | Phase 8 (done) |
 | Deployment | Docker, GitHub Actions | Planned |
 
 ## Evidence to publish on GitHub
@@ -229,7 +251,7 @@ ML01-intern/
 ├── src/student_risk/          # data → … → tracking → serving (Phases 1–7)
 ├── configs/                   # Committed best-params YAML from hyperparameter search
 ├── api/                       # FastAPI inference service (Phase 7)
-├── frontend/                  # Planned: Next.js risk dashboard
+├── frontend/                  # Next.js risk dashboard (Phase 8)
 ├── experiments/               # Local Optuna / run artifacts (gitignored contents)
 ├── reports/                   # Metrics CSVs + figures/ (EDA + SHAP/permutation)
 ├── docs/                      # Planned: model card and design notes
@@ -245,9 +267,9 @@ ML01-intern/
 
 ## Tech stack
 
-**In use (Phases 0–7):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, imbalanced-learn, XGBoost, LightGBM, Optuna, scikit-optimize, PyYAML, SHAP, MLflow, FastAPI, Uvicorn, Joblib, Jupyter.
+**In use (Phases 0–8):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, imbalanced-learn, XGBoost, LightGBM, Optuna, scikit-optimize, PyYAML, SHAP, MLflow, FastAPI, Uvicorn, Next.js, Joblib, Jupyter.
 
-**Planned:** Next.js, Docker, GitHub Actions.
+**Planned:** Docker, GitHub Actions.
 
 ## Setup
 
@@ -330,6 +352,14 @@ Run Phase 7 FastAPI serving (joblib fallback by default if no local registry):
 
 ```bash
 uvicorn api.main:app --reload
+```
+
+Run Phase 8 Next.js UI (API must be running):
+
+```bash
+cd frontend
+npm install
+npm run dev
 ```
 
 Run automated checks:
