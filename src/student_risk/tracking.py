@@ -17,6 +17,7 @@ DEFAULT_EXPERIMENT_NAME = "student_risk_final_holdout"
 DEFAULT_REGISTERED_MODEL_NAME = "student_risk_model"
 DEFAULT_MODEL_ALIAS = "champion"
 DEFAULT_TRACKING_URI = (PROJECT_ROOT / "mlruns").resolve().as_uri()
+DEFAULT_MODEL_ARTIFACT_PATH = "model"
 
 
 def configure_tracking(
@@ -279,3 +280,41 @@ def log_artifacts_for_final_holdout(
         tracking_uri=tracking_uri,
         experiment_name=experiment_name,
     )
+
+
+def register_logged_model(
+    run_id: str,
+    *,
+    registered_model_name: str = DEFAULT_REGISTERED_MODEL_NAME,
+    model_artifact_path: str = DEFAULT_MODEL_ARTIFACT_PATH,
+    alias: str = DEFAULT_MODEL_ALIAS,
+    tracking_uri: str | Path | None = None,
+    experiment_name: str = DEFAULT_EXPERIMENT_NAME,
+) -> dict[str, str]:
+    """
+    Register the sklearn model logged under ``runs:/<run_id>/<artifact>``.
+
+    Sets a registry alias (default ``champion``) for later serving load via
+    ``models:/student_risk_model@champion``.
+    """
+    import mlflow
+    from mlflow import MlflowClient
+
+    configure_tracking(tracking_uri, experiment_name=experiment_name)
+    model_uri = f"runs:/{run_id}/{model_artifact_path}"
+    result = mlflow.register_model(model_uri, registered_model_name)
+    version = str(result.version)
+
+    client = MlflowClient()
+    client.set_registered_model_alias(
+        name=registered_model_name,
+        alias=alias,
+        version=version,
+    )
+    return {
+        "name": registered_model_name,
+        "version": version,
+        "alias": alias,
+        "model_uri": f"models:/{registered_model_name}@{alias}",
+        "source_run_id": run_id,
+    }

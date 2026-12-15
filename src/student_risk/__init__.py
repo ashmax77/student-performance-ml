@@ -48,12 +48,15 @@ from .explain import (
 )
 from .tracking import (
     DEFAULT_EXPERIMENT_NAME,
+    DEFAULT_MODEL_ALIAS,
+    DEFAULT_REGISTERED_MODEL_NAME,
     DEFAULT_TRACKING_URI,
     configure_tracking,
     default_report_artifact_paths,
     log_artifacts_for_final_holdout,
     log_final_holdout_run,
     log_run_artifacts,
+    register_logged_model,
     run_and_log_final_holdout_from_yaml,
 )
 from .models import (
@@ -142,6 +145,8 @@ __all__ = [
     "compute_shap_importance",
     "configure_tracking",
     "DEFAULT_EXPERIMENT_NAME",
+    "DEFAULT_MODEL_ALIAS",
+    "DEFAULT_REGISTERED_MODEL_NAME",
     "DEFAULT_TRACKING_URI",
     "default_report_artifact_paths",
     "explain_from_yaml",
@@ -152,6 +157,7 @@ __all__ = [
     "log_artifacts_for_final_holdout",
     "log_final_holdout_run",
     "log_run_artifacts",
+    "register_logged_model",
     "run_and_log_final_holdout_from_yaml",
     "run_baseline_experiment",
     "run_eda",
