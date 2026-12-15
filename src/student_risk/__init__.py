@@ -48,6 +48,9 @@ from .tuning import (
     compare_tuners,
     get_bayes_search_spaces,
     get_param_grid,
+    load_tune_result,
+    save_best_from_comparison,
+    save_tune_result,
     tune,
 )
 
@@ -94,8 +97,11 @@ __all__ = [
     "compare_tuners",
     "get_bayes_search_spaces",
     "get_param_grid",
+    "load_tune_result",
     "run_baseline_experiment",
     "run_eda",
+    "save_best_from_comparison",
+    "save_tune_result",
     "stratified_train_test_split",
     "summarize_cv_scores",
     "tune",

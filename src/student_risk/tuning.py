@@ -1,8 +1,10 @@
 from __future__ import annotations
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
+from pathlib import Path
 from typing import Any, Literal
 
 import pandas as pd
+import yaml
 from sklearn.base import clone
 from sklearn.metrics import average_precision_score, f1_score, make_scorer
 from sklearn.model_selection import (
@@ -13,9 +15,13 @@ from sklearn.model_selection import (
     cross_val_score,
 )
 
+from .data import PROJECT_ROOT
 from .evaluate import make_stratified_kfold
 from .models import ADVANCED_MODEL_NAMES, build_advanced_pipelines
 from .split import RANDOM_STATE
+
+DEFAULT_CONFIGS_DIR = PROJECT_ROOT / "configs"
+DEFAULT_EXPERIMENTS_DIR = PROJECT_ROOT / "experiments"
 
 TunerName = Literal[
     "grid",
@@ -371,3 +377,98 @@ def compare_tuners(
                 }
             )
     return pd.DataFrame(rows)
+
+def tune_result_to_dict(result: TuneResult) -> dict[str, Any]:
+    payload = asdict(result)
+    return payload
+
+def save_tune_result(
+    result: TuneResult,
+    path: Path | str | None = None,
+    *,
+    configs_dir: Path | str | None = None,
+) -> Path:
+    if path is None:
+        base = Path(configs_dir) if configs_dir is not None else DEFAULT_CONFIGS_DIR
+        path = base / f"best_params_{result.model_name}_{result.tuner}.yaml"
+    else:
+        path = Path(path)
+
+    path.parent.mkdir(parents=True, exist_ok=True)
+    payload = {
+        "model_name": result.model_name,
+        "tuner": result.tuner,
+        "scoring": result.scoring,
+        "best_score": result.best_score,
+        "n_candidates": result.n_candidates,
+        "cv_splits": result.cv_splits,
+        "best_params": result.best_params,
+    }
+    with path.open("w", encoding="utf-8") as handle:
+        yaml.safe_dump(payload, handle, sort_keys=False)
+    return path
+
+def load_tune_result(path: Path | str) -> dict[str, Any]:
+    """Load a previously saved best-params YAML file."""
+    path = Path(path)
+    with path.open("r", encoding="utf-8") as handle:
+        payload = yaml.safe_load(handle)
+    if not isinstance(payload, dict):
+        raise ValueError(f"Expected a mapping in {path}, got {type(payload)!r}")
+    required = {
+        "model_name",
+        "tuner",
+        "scoring",
+        "best_score",
+        "best_params",
+    }
+    missing = required - set(payload)
+    if missing:
+        raise KeyError(f"YAML missing required keys {sorted(missing)}: {path}")
+    return payload
+
+def save_best_from_comparison(
+    comparison: pd.DataFrame,
+    *,
+    configs_dir: Path | str | None = None,
+    experiments_dir: Path | str | None = None,
+    write_experiment_copy: bool = True,
+) -> dict[str, Path]:
+    if comparison.empty:
+        raise ValueError("comparison table is empty; nothing to save.")
+    required_cols = {
+        "model",
+        "tuner",
+        "scoring",
+        "best_score",
+        "best_params",
+    }
+    missing = required_cols - set(comparison.columns)
+    if missing:
+        raise KeyError(f"comparison missing columns: {sorted(missing)}")
+
+    winner = comparison.sort_values("best_score", ascending=False).iloc[0]
+    result = TuneResult(
+        model_name=str(winner["model"]),
+        tuner=str(winner["tuner"]),
+        best_params=dict(winner["best_params"]),
+        best_score=float(winner["best_score"]),
+        scoring=str(winner["scoring"]),
+        n_candidates=int(winner.get("n_candidates", 0)),
+        cv_splits=int(winner.get("cv_splits", 0)),
+    )
+
+    paths: dict[str, Path] = {
+        "config": save_tune_result(result, configs_dir=configs_dir),
+    }
+    if write_experiment_copy:
+        exp_dir = (
+            Path(experiments_dir)
+            if experiments_dir is not None
+            else DEFAULT_EXPERIMENTS_DIR
+        )
+        paths["experiment"] = save_tune_result(
+            result,
+            exp_dir / f"best_params_{result.model_name}_{result.tuner}.yaml",
+        )
+    return paths
