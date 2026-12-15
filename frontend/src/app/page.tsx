@@ -1,19 +1,31 @@
+"use client";
+
+import { useState } from "react";
+
+import { PredictForm } from "@/components/PredictForm";
+import type { StudentFeaturePayload } from "@/lib/types";
+
 export default function HomePage() {
+  const [lastPayload, setLastPayload] = useState<StudentFeaturePayload | null>(null);
+
   return (
     <main>
       <section className="hero-copy">
         <p>
-          Portfolio UI for the student-risk champion model. Talks to FastAPI{" "}
-          <code>/health</code> and <code>/predict</code> through Next.js proxies —
-          no G1/G2/G3 at prediction time.
+          Enter student attributes available before grades. Engineered v1 features
+          are computed by the FastAPI service — G1/G2/G3 are blocked.
         </p>
       </section>
-      <section className="panel">
-        <h2>Workspace</h2>
-        <p className="placeholder">
-          Predict form and result view land in the next commits on this branch.
+      <PredictForm
+        onSubmit={(payload) => {
+          setLastPayload(payload);
+        }}
+      />
+      {lastPayload ? (
+        <p className="placeholder" style={{ marginTop: "1rem" }}>
+          Form ready ({Object.keys(lastPayload).length} fields). Result view lands next.
         </p>
-      </section>
+      ) : null}
     </main>
   );
 }
