@@ -35,6 +35,12 @@ from .evaluate import (
     select_operating_threshold,
     summarize_cv_scores,
 )
+from .explain import (
+    compute_permutation_importance_table,
+    compute_shap_importance,
+    explain_from_yaml,
+    explain_tuned_model,
+)
 from .models import (
     ADVANCED_MODEL_NAMES,
     BASELINE_MODEL_NAMES,
@@ -114,6 +120,10 @@ __all__ = [
     "TUNER_NAMES",
     "TuneResult",
     "compare_tuners",
+    "compute_permutation_importance_table",
+    "compute_shap_importance",
+    "explain_from_yaml",
+    "explain_tuned_model",
     "get_bayes_search_spaces",
     "get_param_grid",
     "load_tune_result",
