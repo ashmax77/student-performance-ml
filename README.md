@@ -104,6 +104,25 @@ Branch: `feat/explainability-shap`
 
 Example (tuned RF + grid, default config): default-threshold holdout F1 **0.500** (vs 0.511); train-selected threshold **0.45** → test F1 **0.607**. Top drivers: prior failures / absences (SHAP) and `failures` / `study_goout_ratio` (permutation).
 
+### Phase 6 — MLflow tracking + model registry (implemented)
+
+Branch: `feat/mlflow-registry`
+
+| Node | Implementation |
+| --- | --- |
+| **Experiment tracking** | [`src/student_risk/tracking.py`](src/student_risk/tracking.py) — log final-holdout params (YAML), metrics vs Phase 0 F1 **0.511**, tags for model/tuner/threshold |
+| **Artifact logging** | Sklearn pipeline via `mlflow.sklearn.log_model`, best-params YAML, key report CSVs/figures attached to the run |
+| **Model registry** | Register as `student_risk_model` with alias `champion` (`models:/student_risk_model@champion`) for later serving |
+| **CLI** | [`scripts/run_mlflow_train.py`](scripts/run_mlflow_train.py) — one reproducible command for holdout + tracking + registry |
+| **Local layout** | Default file store under `mlruns/` (gitignored contents, `.gitkeep` kept); bare paths normalized to `file://` URIs |
+
+Browse local runs:
+
+```bash
+python scripts/run_mlflow_train.py
+mlflow ui --backend-store-uri mlruns
+```
+
 ### Phase 0 baseline (documented — to beat)
 
 Fixed stratified 80/20 split; features exclude `G1`, `G2`, and `G3`:
@@ -154,7 +173,7 @@ flowchart LR
 | Hyperparameter tuning | Grid / Random / Halving / Bayes / Optuna + YAML best params | Phase 4 (done) |
 | Explainable AI | SHAP (TreeExplainer), permutation importance | Phase 5 (done) |
 | Model evaluation | Precision, recall, F1, PR-AUC, ROC-AUC + threshold analysis + final holdout | Phase 5 (done) |
-| Experiment tracking | MLflow | Planned |
+| Experiment tracking | Official MLflow (local `mlruns/` + Model Registry alias) | Phase 6 (done) |
 | Model serving | FastAPI | Planned |
 | Frontend | Next.js student risk dashboard | Planned |
 | Deployment | Docker, GitHub Actions | Planned |
@@ -168,7 +187,7 @@ Published so far:
 - SHAP and permutation-importance bar charts + CSVs
 - Reproducible CLIs under `scripts/` and library code under `src/student_risk/`
 
-Still planned: MLflow logs, model card under `docs/`.
+Still planned: model card under `docs/`.
 
 ### Reports catalog
 
@@ -210,7 +229,7 @@ ML01-intern/
 
 **In use (Phases 0–5):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, imbalanced-learn, XGBoost, LightGBM, Optuna, scikit-optimize, PyYAML, SHAP, Joblib, Jupyter.
 
-**Planned:** MLflow, FastAPI, Next.js, Docker, GitHub Actions.
+**Planned:** FastAPI, Next.js, Docker, GitHub Actions.
 
 ## Setup
 
@@ -279,6 +298,14 @@ Run Phase 5 final holdout, threshold analysis, and explainability (default confi
 python scripts/run_final_holdout.py --save-csv --save-figures
 python scripts/run_threshold_analysis.py --save-csv
 python scripts/run_explainability.py
+```
+
+Run Phase 6 MLflow tracking + registry (writes under local `mlruns/`):
+
+```bash
+python scripts/run_mlflow_train.py
+python scripts/run_mlflow_train.py --no-register
+mlflow ui --backend-store-uri mlruns
 ```
 
 Run automated checks:
