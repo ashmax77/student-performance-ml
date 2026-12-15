@@ -6,6 +6,7 @@ from .data import (
     prepare_modeling_frame,
 )
 from .eda import run_eda
+from .preprocess import build_preprocessor, fit_preprocessor, get_feature_column_groups
 from .split import RANDOM_STATE, TEST_SIZE, TrainTestSplit, stratified_train_test_split
 
 __all__ = [
@@ -14,6 +15,9 @@ __all__ = [
     "RANDOM_STATE",
     "TEST_SIZE",
     "TrainTestSplit",
+    "build_preprocessor",
+    "fit_preprocessor",
+    "get_feature_column_groups",
     "get_features_and_target",
     "load_raw_student_mat",
     "prepare_modeling_frame",
