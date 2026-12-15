@@ -162,6 +162,24 @@ npm run dev
 # open http://127.0.0.1:3000
 ```
 
+### Phase 9 — Docker + CI (implemented)
+
+Branch: `feat/docker-ci`
+
+| Node | Implementation |
+| --- | --- |
+| **API image** | [`docker/Dockerfile.api`](docker/Dockerfile.api) — FastAPI + `requirements-serve.txt` |
+| **Frontend image** | [`docker/Dockerfile.frontend`](docker/Dockerfile.frontend) — Next.js standalone build |
+| **Compose** | [`docker-compose.yml`](docker-compose.yml) — API `:8000` + UI `:3000` (mount `./models` for joblib) |
+| **CI** | [`.github/workflows/ci.yml`](.github/workflows/ci.yml) — Python unit tests + frontend lint/build on PRs |
+
+```bash
+# requires local models/student_risk_pipeline.joblib (gitignored)
+docker compose up --build
+# API  http://127.0.0.1:8000/docs
+# UI   http://127.0.0.1:3000
+```
+
 ### Phase 0 baseline (documented — to beat)
 
 Fixed stratified 80/20 split; features exclude `G1`, `G2`, and `G3`:
@@ -215,7 +233,7 @@ flowchart LR
 | Experiment tracking | Official MLflow (local `mlruns/` + Model Registry alias) | Phase 6 (done) |
 | Model serving | FastAPI (`/predict`, `/health`) + champion load | Phase 7 (done) |
 | Frontend | Next.js “Early Signal” risk UI | Phase 8 (done) |
-| Deployment | Docker, GitHub Actions | Planned |
+| Deployment | Docker Compose + GitHub Actions CI | Phase 9 (done) |
 
 ## Evidence to publish on GitHub
 
@@ -254,12 +272,13 @@ ML01-intern/
 ├── frontend/                  # Next.js risk dashboard (Phase 8)
 ├── experiments/               # Local Optuna / run artifacts (gitignored contents)
 ├── reports/                   # Metrics CSVs + figures/ (EDA + SHAP/permutation)
-├── docs/                      # Planned: model card and design notes
+├── docs/                      # Model card and design notes
 ├── models/                    # Saved model artifacts (gitignored)
 ├── mlruns/                    # Local MLflow file store (gitignored contents)
 ├── tests/                     # Unit + workflow smoke tests
-├── .github/workflows/         # Planned: CI
-├── docker/                    # Planned: container assets
+├── .github/workflows/         # CI (Phase 9)
+├── docker/                    # Dockerfiles (Phase 9)
+├── docker-compose.yml         # Local API + UI stack
 ├── .gitignore
 ├── README.md
 └── requirements.txt
@@ -267,9 +286,7 @@ ML01-intern/
 
 ## Tech stack
 
-**In use (Phases 0–8):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, imbalanced-learn, XGBoost, LightGBM, Optuna, scikit-optimize, PyYAML, SHAP, MLflow, FastAPI, Uvicorn, Next.js, Joblib, Jupyter.
-
-**Planned:** Docker, GitHub Actions.
+**In use (Phases 0–9):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, imbalanced-learn, XGBoost, LightGBM, Optuna, scikit-optimize, PyYAML, SHAP, MLflow, FastAPI, Uvicorn, Next.js, Docker, GitHub Actions, Joblib, Jupyter.
 
 ## Setup
 
@@ -360,6 +377,12 @@ Run Phase 8 Next.js UI (API must be running):
 cd frontend
 npm install
 npm run dev
+```
+
+Run Phase 9 with Docker (mounts local `models/` for the joblib champion):
+
+```bash
+docker compose up --build
 ```
 
 Run automated checks:
