@@ -32,12 +32,13 @@ def drop_leakage_columns(frame: pd.DataFrame) -> pd.DataFrame:
     return frame.drop(columns=present)
 
 def prepare_modeling_frame(data_path: Path | str | None = None) -> pd.DataFrame:
-    return add_at_risk_target(load_raw_student_mat(data_path))
+    labeled = add_at_risk_target(load_raw_student_mat(data_path))
+    return drop_leakage_columns(labeled)
 
 def get_features_and_target(
     data_path: Path | str | None = None,
 ) -> tuple[pd.DataFrame, pd.Series]:
     frame = prepare_modeling_frame(data_path)
-    features = drop_leakage_columns(frame).drop(columns=[TARGET_COLUMN])
+    features = frame.drop(columns=[TARGET_COLUMN])
     target = frame[TARGET_COLUMN]
     return features, target
