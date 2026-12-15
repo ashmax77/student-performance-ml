@@ -79,6 +79,17 @@ Branch: `feat/baseline-and-cv-training`
 | **Class imbalance** | Default `class_weight="balanced"`; optional fold-local SMOTE via `imblearn` pipeline (`use_smote=True`) |
 | **Comparison** | [`scripts/run_baseline_cv.py`](scripts/run_baseline_cv.py) — CV + holdout tables vs Phase 0 RF F1 **0.511**; CSVs under [`reports/`](reports/) |
 
+### Phase 4 — advanced models + hyperparameter search (implemented)
+
+Branch: `feat/advanced-models-optuna`
+
+| Node | Implementation |
+| --- | --- |
+| **Advanced models** | [`src/student_risk/models.py`](src/student_risk/models.py) — Random Forest, XGBoost, LightGBM; imbalance via `scale_pos_weight` / `is_unbalance` (no SMOTE+weights stacking) |
+| **Shared tuners** | [`src/student_risk/tuning.py`](src/student_risk/tuning.py) — Grid, Random, Halving Grid/Random, Bayes (`skopt`), Optuna over the same param spaces |
+| **YAML persistence** | Best params → [`configs/`](configs/) (`best_params_<model>_<tuner>.yaml`); optional mirror under `experiments/` (gitignored) |
+| **Comparison CLI** | [`scripts/run_hyperparameter_search.py`](scripts/run_hyperparameter_search.py) — train-holdout-only tuner × model matrix; optional CSV + best YAML |
+
 ### Phase 0 baseline (documented — to beat)
 
 Fixed stratified 80/20 split; features exclude `G1`, `G2`, and `G3`:
@@ -123,10 +134,10 @@ flowchart LR
 | Preprocessing | Scikit-learn `Pipeline`, `ColumnTransformer` (impute, scale, one-hot; fit on train only) | Phase 2 (done) |
 | Feature engineering | Academic and behavioural features available at prediction time (no grades); versioned feature list `v1` | Phase 2 (done) |
 | Baseline models | Dummy Classifier, Logistic Regression, Random Forest | Phase 3 (done) |
-| Advanced models | Random Forest, XGBoost, LightGBM | Partial (RF done; XGB/LGBM planned) |
+| Advanced models | Random Forest, XGBoost, LightGBM | Phase 4 (done) |
 | Class imbalance | Class weighting, SMOTE where appropriate (fold-train only) | Phase 3 (done) |
 | Validation | Stratified K-Fold with pipeline inside folds | Phase 3 (done) |
-| Hyperparameter tuning | Optuna | Planned |
+| Hyperparameter tuning | Grid / Random / Halving / Bayes / Optuna + YAML best params | Phase 4 (done) |
 | Explainable AI | SHAP, permutation importance | Planned |
 | Model evaluation | Precision, recall, F1, PR-AUC, ROC-AUC | Phase 3 (CV + holdout tables; threshold analysis planned) |
 | Experiment tracking | MLflow | Planned |
@@ -151,15 +162,16 @@ As later phases land, this repo should show:
 ML01-intern/
 ├── data/                      # Dataset files (raw CSV excluded from Git)
 ├── notebooks/                 # Phase 0 EDA and baseline training
-├── scripts/                   # Reproducible CLI entry points (e.g. run_eda.py)
-├── src/student_risk/          # data → features → models/evaluate (Phases 1–3); Optuna/XAI later
+├── scripts/                   # Reproducible CLI entry points (EDA, baseline CV, tuning)
+├── src/student_risk/          # data → features → models → evaluate → tuning (Phases 1–4)
+├── configs/                   # Committed best-params YAML from hyperparameter search
 ├── api/                       # Planned: FastAPI inference service
 ├── frontend/                  # Planned: Next.js risk dashboard
-├── experiments/               # Planned: Optuna / run artifacts (local)
+├── experiments/               # Local Optuna / run artifacts (gitignored contents)
 ├── reports/figures/           # Published EDA plots
 ├── docs/                      # Planned: model card and design notes
 ├── models/                    # Saved model artifacts (gitignored)
-├── tests/                     # Data helpers + workflow smoke tests
+├── tests/                     # Unit + workflow smoke tests
 ├── .github/workflows/         # Planned: CI
 ├── docker/                    # Planned: container assets
 ├── .gitignore
@@ -169,9 +181,9 @@ ML01-intern/
 
 ## Tech stack
 
-**In use (Phase 0):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, Joblib, Jupyter.
+**In use (Phases 0–4):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, imbalanced-learn, XGBoost, LightGBM, Optuna, scikit-optimize, PyYAML, Joblib, Jupyter.
 
-**Planned:** XGBoost, LightGBM, imbalanced-learn (SMOTE), Optuna, SHAP, MLflow, FastAPI, Next.js, Docker, GitHub Actions.
+**Planned:** SHAP, MLflow, FastAPI, Next.js, Docker, GitHub Actions.
 
 ## Setup
 
@@ -224,6 +236,15 @@ Run baseline CV + holdout comparison vs Phase 0 RF F1 **0.511**:
 python scripts/run_baseline_cv.py
 python scripts/run_baseline_cv.py --save-csv
 ```
+
+Run Phase 4 hyperparameter search on the **train holdout only** (outer test untouched):
+
+```bash
+python scripts/run_hyperparameter_search.py
+python scripts/run_hyperparameter_search.py --models xgboost,lightgbm --tuners optuna,bayes --save-csv --save-best
+```
+
+Defaults use a small search budget (`--n-iter` / `--n-trials` = 4). Winner YAML lands under `configs/`; optional CSV under `reports/tuner_comparison.csv`.
 
 Run automated checks:
 
