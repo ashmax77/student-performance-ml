@@ -23,10 +23,12 @@ from .evaluate import (
 )
 from .models import (
     BASELINE_MODEL_NAMES,
+    SMOTE_MODEL_NAMES,
     build_baseline_pipelines,
     build_model_pipeline,
     fit_baseline_models,
     get_baseline_classifiers,
+    get_smote_classifiers,
     load_split_for_training,
 )
 from .preprocess import build_preprocessor, fit_preprocessor, get_feature_column_groups
@@ -37,6 +39,7 @@ __all__ = [
     "DEFAULT_CV_SCORING",
     "LEAKAGE_COLUMNS",
     "N_CV_SPLITS",
+    "SMOTE_MODEL_NAMES",
     "TARGET_COLUMN",
     "FEATURE_NAMES_V1",
     "FEATURE_SET_VERSION",
@@ -55,6 +58,7 @@ __all__ = [
     "get_engineered_features_and_target",
     "get_feature_column_groups",
     "get_features_and_target",
+    "get_smote_classifiers",
     "load_raw_student_mat",
     "load_split_for_training",
     "make_stratified_kfold",

@@ -5,8 +5,6 @@ import pandas as pd
 from sklearn.base import clone
 from sklearn.metrics import f1_score, make_scorer, precision_score, recall_score, roc_auc_score
 from sklearn.model_selection import StratifiedKFold, cross_validate
-from sklearn.pipeline import Pipeline
-
 from .models import build_baseline_pipelines, load_split_for_training
 from .split import RANDOM_STATE
 
@@ -30,12 +28,12 @@ def make_stratified_kfold(
     )
 
 def cross_validate_pipeline(
-    pipeline: Pipeline,
+    pipeline: Any,
     features: pd.DataFrame,
     target: pd.Series,
     *,
     cv: StratifiedKFold | None = None,
-    scoring: dict[str, str] | None = None,
+    scoring: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     cv = cv or make_stratified_kfold()
     scoring = scoring or DEFAULT_CV_SCORING
@@ -61,9 +59,11 @@ def cross_validate_baseline_models(
     target: pd.Series | None = None,
     *,
     use_holdout_train_only: bool = True,
+    use_smote: bool = False,
     random_state: int = RANDOM_STATE,
     n_splits: int = N_CV_SPLITS,
-    scoring: dict[str, str] | None = None,
+    scoring: dict[str, Any] | None = None,
+    smote_k_neighbors: int = 5,
 ) -> pd.DataFrame:
     if features is None or target is None:
         if features is not None or target is not None:
@@ -77,7 +77,12 @@ def cross_validate_baseline_models(
             features, target = loaded_features, loaded_target
 
     cv = make_stratified_kfold(n_splits=n_splits, random_state=random_state)
-    pipelines = build_baseline_pipelines(features, random_state=random_state)
+    pipelines = build_baseline_pipelines(
+        features,
+        random_state=random_state,
+        use_smote=use_smote,
+        smote_k_neighbors=smote_k_neighbors,
+    )
 
     rows: list[dict[str, float | str]] = []
     for name, pipeline in pipelines.items():
@@ -89,6 +94,12 @@ def cross_validate_baseline_models(
             scoring=scoring,
         )
         summary = summarize_cv_scores(cv_results)
-        rows.append({"model": name, **summary})
+        rows.append(
+            {
+                "model": name,
+                "imbalance": "smote" if use_smote else "class_weight",
+                **summary,
+            }
+        )
 
     return pd.DataFrame(rows).set_index("model")
