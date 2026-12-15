@@ -244,7 +244,7 @@ Published so far:
 - SHAP and permutation-importance bar charts + CSVs
 - Reproducible CLIs under `scripts/` and library code under `src/student_risk/`
 
-Still planned: model card under `docs/`.
+Model card: [`docs/model_card.md`](docs/model_card.md).
 
 ### Reports catalog
 
