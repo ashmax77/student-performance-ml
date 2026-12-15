@@ -29,19 +29,7 @@ jobs:
           pip install -r requirements.txt
 
       - name: Fetch Student Mathematics dataset
-        run: |
-          mkdir -p data
-          curl -L --fail --retry 5 --retry-delay 2 \
-            -o /tmp/student.zip \
-            "https://archive.ics.uci.edu/static/public/320/student+performance.zip"
-          python - <<'PY'
-          import zipfile
-          from pathlib import Path
-          with zipfile.ZipFile("/tmp/student.zip") as zf:
-              zf.extract("student-mat.csv", path="data")
-          assert Path("data/student-mat.csv").exists()
-          print("dataset ready", Path("data/student-mat.csv").stat().st_size)
-          PY
+        run: python scripts/fetch_student_mat.py
 
       - name: Run unit tests
         env:

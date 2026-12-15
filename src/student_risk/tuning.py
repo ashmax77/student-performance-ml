@@ -111,6 +111,44 @@ def _resolve_scorer(scoring: str):
         raise KeyError(f"Unsupported scoring '{scoring}'. Use one of {tuple(SCORERS)}.")
     return SCORERS[scoring]
 
+
+_SKOPT_GP_PATCHED = False
+
+
+def _ensure_skopt_gp_accepts_modern_sklearn() -> None:
+    """
+    Older scikit-optimize builds pass ``n_jobs`` into GaussianProcessRegressor.
+
+    Modern scikit-learn / skopt GPRs reject that kwarg. Patch ``cook_estimator``
+    once so BayesSearchCV keeps working across CI/runtime versions.
+    """
+    global _SKOPT_GP_PATCHED
+    if _SKOPT_GP_PATCHED:
+        return
+
+    import skopt.optimizer.optimizer as skopt_optimizer
+    import skopt.utils as skopt_utils
+
+    # Optimizer does ``from skopt.utils import cook_estimator``, so patching
+    # utils alone leaves the bound name in optimizer.py unchanged.
+    original = skopt_utils.cook_estimator
+
+    def cook_estimator(base_estimator, space=None, **kwargs):
+        filtered = dict(kwargs)
+        n_jobs = filtered.pop("n_jobs", None)
+        estimator = original(base_estimator, space=space, **filtered)
+        if estimator is None or n_jobs is None:
+            return estimator
+        params = estimator.get_params(deep=False)
+        if "n_jobs" in params:
+            estimator.set_params(n_jobs=n_jobs)
+        return estimator
+
+    skopt_utils.cook_estimator = cook_estimator
+    skopt_optimizer.cook_estimator = cook_estimator
+    _SKOPT_GP_PATCHED = True
+
+
 def _count_grid_candidates(param_grid: dict[str, list[Any]]) -> int:
     total = 1
     for values in param_grid.values():
@@ -307,6 +345,7 @@ def tune(
     if method == "bayes":
         from skopt import BayesSearchCV
 
+        _ensure_skopt_gp_accepts_modern_sklearn()
         searcher = BayesSearchCV(
             estimator=pipeline,
             search_spaces=get_bayes_search_spaces(model_name),

@@ -1,3 +1,5 @@
 model,tuner,scoring,best_score,n_candidates,cv_splits,best_params
-random_forest,optuna,pr_auc,0.551831549047241,2,3,"{'classifier__n_estimators': 200, 'classifier__max_depth': 8, 'classifier__min_samples_leaf': 2}"
+xgboost,grid,pr_auc,0.5506239232369551,8,3,"{'classifier__learning_rate': 0.05, 'classifier__max_depth': 5, 'classifier__n_estimators': 100}"
+xgboost,optuna,pr_auc,0.5506239232369551,12,3,"{'classifier__n_estimators': 100, 'classifier__max_depth': 5, 'classifier__learning_rate': 0.05}"
 random_forest,grid,pr_auc,0.5572366322724295,8,3,"{'classifier__max_depth': 8, 'classifier__min_samples_leaf': 1, 'classifier__n_estimators': 100}"
+random_forest,optuna,pr_auc,0.5572366322724295,12,3,"{'classifier__n_estimators': 100, 'classifier__max_depth': 8, 'classifier__min_samples_leaf': 1}"

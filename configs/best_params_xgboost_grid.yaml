@@ -1,0 +1,10 @@
+model_name: xgboost
+tuner: grid
+scoring: pr_auc
+best_score: 0.5506239232369551
+n_candidates: 8
+cv_splits: 3
+best_params:
+  classifier__learning_rate: 0.05
+  classifier__max_depth: 5
+  classifier__n_estimators: 100

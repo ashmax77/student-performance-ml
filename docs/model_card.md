@@ -39,13 +39,20 @@ Tuned RF + grid (default threshold 0.5): holdout F1 **≈ 0.500**.
 
 Train-selected threshold **0.45** (F1 objective): test F1 **≈ 0.607**.
 
+Bake-off vs tuned XGBoost (same protocol): XGB selected-threshold test F1
+**0.500** — RF remains champion. LightGBM was skipped on Windows due to a
+native crash during tuning.
+
 These figures are small-sample estimates on a public dataset and must not be
 treated as production performance.
 
 ## Ethical considerations
 
-- Features include demographic and socioeconomic proxies; group fairness is
-  **not** audited here.
+- Features include demographic and socioeconomic proxies. Slice metrics by
+  `sex` / `address` / `school` are reported under `reports/fairness_slices.csv`
+  for transparency; this is **not** a formal fairness audit or mitigation.
+- Calibration on the outer test set is summarized in
+  `reports/calibration_reliability.csv` (Brier ≈ 0.196).
 - Predictions can be wrong; false positives/negatives both carry cost.
 - Serving rejects grade leakage columns (`G1`/`G2`/`G3`) in API requests.
 

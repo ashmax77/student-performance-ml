@@ -162,6 +162,27 @@ npm run dev
 # open http://127.0.0.1:3000
 ```
 
+### Advanced-model bake-off (RF vs XGBoost; LightGBM noted)
+
+Ran a fuller train-holdout search (`grid` + `optuna`, PR-AUC) via [`scripts/run_model_matrix.py`](scripts/run_model_matrix.py). Outer-test decision uses **train-selected F1 threshold**.
+
+| Model | CV PR-AUC | Test F1 @ 0.5 | Selected t | Test F1 @ selected | Beats Phase 0? |
+| --- | ---: | ---: | ---: | ---: | --- |
+| **random_forest** (grid) | 0.557 | 0.500 | **0.45** | **0.607** | Yes |
+| xgboost (grid) | 0.551 | 0.533 | 0.55 | 0.500 | No |
+
+**Champion stays Random Forest** (joblib / registry unchanged). LightGBM grid search hit a native access-violation on this Windows host and was skipped; CI Linux may still exercise it. Summary: [`reports/bakeoff_holdout_summary.csv`](reports/bakeoff_holdout_summary.csv).
+
+### Fairness slices + calibration (champion RF @ 0.45)
+
+| Artifact | Path |
+| --- | --- |
+| Slice metrics (`sex`, `address`, `school`) | [`reports/fairness_slices.csv`](reports/fairness_slices.csv) |
+| Reliability bins + Brier | [`reports/calibration_reliability.csv`](reports/calibration_reliability.csv) |
+| Calibration figure | [`reports/figures/calibration_curve_champion.png`](reports/figures/calibration_curve_champion.png) |
+
+CLI: `python scripts/run_fairness_calibration.py --save-csv --save-figures`. Outer-test Brier ≈ **0.196**. Slice F1 varies (e.g. higher for rural `address=R` than urban on this small holdout) — illustrative only, not a formal audit.
+
 ### Phase 9 — Docker + CI (implemented)
 
 Branch: `feat/docker-ci`
@@ -396,6 +417,12 @@ python -m unittest discover -s tests -v
 - Risk label threshold is fixed at `G3 < 10` (a grade of exactly 10 is not at risk). Classification-probability threshold analysis is implemented; calibration and cost-sensitive evaluation may still change operating decisions.
 - The dataset is small and includes demographic, family, and socioeconomic proxy variables. Performance may vary across groups; a formal fairness audit and external validation are not yet included.
 - Phase 0 metrics are a documented baseline, not a production claim.
+
+## Future work
+
+- Portuguese (`student-por`) / merged-student experiments (explicitly reserved)
+- Cloud deploy and remote MLflow tracking (local `mlruns/` + Docker already cover portfolio MLOps)
+- Broader LightGBM bake-off on Linux CI if Windows native builds remain unstable
 
 ## Educational-use disclaimer
 

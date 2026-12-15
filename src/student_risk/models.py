@@ -107,6 +107,8 @@ def get_advanced_classifiers(
             random_state=random_state,
             n_jobs=1,
             verbosity=-1,
+            # Avoid OpenMP access-violation crashes seen on some Windows builds.
+            force_col_wise=True,
         ),
         "random_forest": RandomForestClassifier(
             n_estimators=200,
