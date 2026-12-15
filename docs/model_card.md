@@ -39,6 +39,10 @@ Tuned RF + grid (default threshold 0.5): holdout F1 **≈ 0.500**.
 
 Train-selected threshold **0.45** (F1 objective): test F1 **≈ 0.607**.
 
+Bake-off vs tuned XGBoost (same protocol): XGB selected-threshold test F1
+**0.500** — RF remains champion. LightGBM was skipped on Windows due to a
+native crash during tuning.
+
 These figures are small-sample estimates on a public dataset and must not be
 treated as production performance.
 
