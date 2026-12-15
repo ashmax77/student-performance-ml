@@ -46,6 +46,13 @@ from .explain import (
     explain_from_yaml,
     explain_tuned_model,
 )
+from .tracking import (
+    DEFAULT_EXPERIMENT_NAME,
+    DEFAULT_TRACKING_URI,
+    configure_tracking,
+    log_final_holdout_run,
+    run_and_log_final_holdout_from_yaml,
+)
 from .models import (
     ADVANCED_MODEL_NAMES,
     BASELINE_MODEL_NAMES,
@@ -130,11 +137,16 @@ __all__ = [
     "compare_tuners",
     "compute_permutation_importance_table",
     "compute_shap_importance",
+    "configure_tracking",
+    "DEFAULT_EXPERIMENT_NAME",
+    "DEFAULT_TRACKING_URI",
     "explain_from_yaml",
     "explain_tuned_model",
     "get_bayes_search_spaces",
     "get_param_grid",
     "load_tune_result",
+    "log_final_holdout_run",
+    "run_and_log_final_holdout_from_yaml",
     "run_baseline_experiment",
     "run_eda",
     "save_best_from_comparison",
