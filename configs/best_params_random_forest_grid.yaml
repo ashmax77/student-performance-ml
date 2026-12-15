@@ -1,0 +1,10 @@
+model_name: random_forest
+tuner: grid
+scoring: pr_auc
+best_score: 0.5572366322724295
+n_candidates: 8
+cv_splits: 3
+best_params:
+  classifier__max_depth: 8
+  classifier__min_samples_leaf: 1
+  classifier__n_estimators: 100

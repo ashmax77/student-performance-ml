@@ -23,8 +23,21 @@ SMOTE_MODEL_NAMES = (
     "random_forest_smote",
 )
 
+ADVANCED_MODEL_NAMES = (
+    "xgboost",
+    "lightgbm",
+    "random_forest",
+)
+
 PipelineLike = Pipeline | ImbPipeline
 
+
+def compute_scale_pos_weight(target: pd.Series) -> float:
+    n_pos = int((target == 1).sum())
+    n_neg = int((target == 0).sum())
+    if n_pos <= 0 or n_neg <= 0:
+        return 1.0
+    return float(n_neg) / float(n_pos)
 
 def get_baseline_classifiers(
     *,
@@ -59,6 +72,46 @@ def get_smote_classifiers(
             n_estimators=200,
             random_state=random_state,
             class_weight=None,
+        ),
+    }
+
+def get_advanced_classifiers(
+    *,
+    random_state: int = RANDOM_STATE,
+    scale_pos_weight: float = 1.0,
+) -> dict[str, Any]:
+    from lightgbm import LGBMClassifier
+    from xgboost import XGBClassifier
+
+    return {
+        "xgboost": XGBClassifier(
+            n_estimators=200,
+            learning_rate=0.1,
+            max_depth=4,
+            subsample=0.9,
+            colsample_bytree=0.9,
+            objective="binary:logistic",
+            eval_metric="logloss",
+            scale_pos_weight=scale_pos_weight,
+            random_state=random_state,
+            n_jobs=1,
+        ),
+        "lightgbm": LGBMClassifier(
+            n_estimators=200,
+            learning_rate=0.1,
+            max_depth=4,
+            subsample=0.9,
+            colsample_bytree=0.9,
+            objective="binary",
+            is_unbalance=True,
+            random_state=random_state,
+            n_jobs=1,
+            verbosity=-1,
+        ),
+        "random_forest": RandomForestClassifier(
+            n_estimators=200,
+            random_state=random_state,
+            class_weight="balanced",
         ),
     }
 
@@ -150,6 +203,46 @@ def fit_baseline_models(
         random_state=random_state,
         use_smote=use_smote,
         smote_k_neighbors=smote_k_neighbors,
+    )
+    fitted: dict[str, PipelineLike] = {}
+    for name, pipeline in pipelines.items():
+        pipeline.fit(split.X_train, split.y_train)
+        fitted[name] = pipeline
+    return fitted
+
+def build_advanced_pipelines(
+    features_for_schema: pd.DataFrame,
+    target_for_weights: pd.Series,
+    *,
+    random_state: int = RANDOM_STATE,
+) -> dict[str, PipelineLike]:
+    scale_pos_weight = compute_scale_pos_weight(target_for_weights)
+    classifiers = get_advanced_classifiers(
+        random_state=random_state,
+        scale_pos_weight=scale_pos_weight,
+    )
+    return {
+        name: build_model_pipeline(
+            classifier,
+            features_for_schema,
+            use_smote=False,
+            random_state=random_state,
+        )
+        for name, classifier in classifiers.items()
+    }
+
+def fit_advanced_models(
+    split: TrainTestSplit | None = None,
+    *,
+    random_state: int = RANDOM_STATE,
+) -> dict[str, PipelineLike]:
+    if split is None:
+        _, _, split = load_split_for_training(random_state=random_state)
+
+    pipelines = build_advanced_pipelines(
+        split.X_train,
+        split.y_train,
+        random_state=random_state,
     )
     fitted: dict[str, PipelineLike] = {}
     for name, pipeline in pipelines.items():
