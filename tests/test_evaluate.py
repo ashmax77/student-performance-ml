@@ -76,7 +76,7 @@ class StratifiedCVTests(unittest.TestCase):
             n_splits=3,
         )
         self.assertEqual(set(results.index), {"dummy", "logistic_regression", "random_forest"})
-        for metric in ("f1", "precision", "recall", "roc_auc"):
+        for metric in ("f1", "precision", "recall", "roc_auc", "pr_auc"):
             self.assertIn(metric, results.columns)
             self.assertTrue(results[metric].between(0.0, 1.0).all())
 

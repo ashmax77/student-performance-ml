@@ -111,10 +111,10 @@ flowchart LR
 | Train / test split | Stratified holdout (`random_state=42`) | Phase 2 (done) |
 | Preprocessing | Scikit-learn `Pipeline`, `ColumnTransformer` (impute, scale, one-hot; fit on train only) | Phase 2 (done) |
 | Feature engineering | Academic and behavioural features available at prediction time (no grades); versioned feature list `v1` | Phase 2 (done) |
-| Baseline models | Dummy Classifier, Logistic Regression | Partial (LR done) |
-| Advanced models | Random Forest, XGBoost, LightGBM | Partial (RF done) |
-| Class imbalance | Class weighting, SMOTE where appropriate | Planned |
-| Validation | Stratified K-Fold (grouped/temporal if appropriate) | Planned |
+| Baseline models | Dummy Classifier, Logistic Regression, Random Forest | Phase 3 (in progress) |
+| Advanced models | Random Forest, XGBoost, LightGBM | Partial (RF done; XGB/LGBM planned) |
+| Class imbalance | Class weighting, SMOTE where appropriate (fold-train only) | Phase 3 (in progress) |
+| Validation | Stratified K-Fold with pipeline inside folds | Phase 3 (in progress) |
 | Hyperparameter tuning | Optuna | Planned |
 | Explainable AI | SHAP, permutation importance | Planned |
 | Model evaluation | Precision, recall, F1, PR-AUC, ROC-AUC | Partial |
@@ -205,6 +205,13 @@ Run EDA (writes figures under `reports/figures/`):
 
 ```bash
 python scripts/run_eda.py
+```
+
+Run baseline CV + holdout comparison vs Phase 0 RF F1 **0.511**:
+
+```bash
+python scripts/run_baseline_cv.py
+python scripts/run_baseline_cv.py --save-csv
 ```
 
 Run automated checks:
