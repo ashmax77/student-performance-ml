@@ -173,6 +173,16 @@ Ran a fuller train-holdout search (`grid` + `optuna`, PR-AUC) via [`scripts/run_
 
 **Champion stays Random Forest** (joblib / registry unchanged). LightGBM grid search hit a native access-violation on this Windows host and was skipped; CI Linux may still exercise it. Summary: [`reports/bakeoff_holdout_summary.csv`](reports/bakeoff_holdout_summary.csv).
 
+### Fairness slices + calibration (champion RF @ 0.45)
+
+| Artifact | Path |
+| --- | --- |
+| Slice metrics (`sex`, `address`, `school`) | [`reports/fairness_slices.csv`](reports/fairness_slices.csv) |
+| Reliability bins + Brier | [`reports/calibration_reliability.csv`](reports/calibration_reliability.csv) |
+| Calibration figure | [`reports/figures/calibration_curve_champion.png`](reports/figures/calibration_curve_champion.png) |
+
+CLI: `python scripts/run_fairness_calibration.py --save-csv --save-figures`. Outer-test Brier ≈ **0.196**. Slice F1 varies (e.g. higher for rural `address=R` than urban on this small holdout) — illustrative only, not a formal audit.
+
 ### Phase 9 — Docker + CI (implemented)
 
 Branch: `feat/docker-ci`
