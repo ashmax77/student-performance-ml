@@ -26,11 +26,16 @@ from .evaluate import (
     summarize_cv_scores,
 )
 from .models import (
+    ADVANCED_MODEL_NAMES,
     BASELINE_MODEL_NAMES,
     SMOTE_MODEL_NAMES,
+    build_advanced_pipelines,
     build_baseline_pipelines,
     build_model_pipeline,
+    compute_scale_pos_weight,
+    fit_advanced_models,
     fit_baseline_models,
+    get_advanced_classifiers,
     get_baseline_classifiers,
     get_smote_classifiers,
     load_split_for_training,
@@ -39,6 +44,7 @@ from .preprocess import build_preprocessor, fit_preprocessor, get_feature_column
 from .split import RANDOM_STATE, TEST_SIZE, TrainTestSplit, stratified_train_test_split
 
 __all__ = [
+    "ADVANCED_MODEL_NAMES",
     "BASELINE_MODEL_NAMES",
     "DEFAULT_CV_SCORING",
     "LEAKAGE_COLUMNS",
@@ -53,14 +59,18 @@ __all__ = [
     "TrainTestSplit",
     "add_engineered_features",
     "add_phase0_comparison",
+    "build_advanced_pipelines",
     "build_baseline_pipelines",
     "build_model_pipeline",
     "build_preprocessor",
+    "compute_scale_pos_weight",
     "cross_validate_baseline_models",
     "cross_validate_pipeline",
     "evaluate_holdout_models",
+    "fit_advanced_models",
     "fit_baseline_models",
     "fit_preprocessor",
+    "get_advanced_classifiers",
     "get_baseline_classifiers",
     "get_engineered_features_and_target",
     "get_feature_column_groups",
