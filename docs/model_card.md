@@ -1,0 +1,63 @@
+# Model card — student risk champion
+
+Educational portfolio artifact for the Student Performance (Mathematics) risk
+classifier. **Not for real student decisions.**
+
+## Model details
+
+| Field | Value |
+| --- | --- |
+| Name | `student_risk_model` (MLflow) / `models/student_risk_pipeline.joblib` |
+| Alias | `champion` |
+| Task | Binary classification: `at_risk` where `G3 < 10` |
+| Algorithm | Tuned Random Forest (`grid` search on train holdout) |
+| Feature set | `v1` base attributes + engineered ratios (no `G1`/`G2`/`G3` at inference) |
+| Framework | scikit-learn `Pipeline` (preprocess → classifier) |
+| Owners | Portfolio / educational MLOps roadmap |
+
+Best params (committed YAML): `configs/best_params_random_forest_grid.yaml`
+(`n_estimators=100`, `max_depth=8`, `min_samples_leaf=1`).
+
+## Intended use
+
+- **In scope:** Demonstrate leak-safe training, final-holdout evaluation,
+  threshold analysis, explainability, MLflow registry, FastAPI serving, and UI.
+- **Out of scope:** Admission, grading, placement, discipline, aid, or any
+  automated intervention affecting real students.
+
+## Training data
+
+- UCI Student Performance — Mathematics (`student-mat.csv`).
+- Stratified 80/20 train/test (`random_state=42`).
+- Target derived from `G3`; grade columns dropped before modeling.
+
+## Metrics (documented estimates)
+
+Phase 0 Random Forest baseline (outer test): at-risk F1 **0.511**.
+
+Tuned RF + grid (default threshold 0.5): holdout F1 **≈ 0.500**.
+
+Train-selected threshold **0.45** (F1 objective): test F1 **≈ 0.607**.
+
+These figures are small-sample estimates on a public dataset and must not be
+treated as production performance.
+
+## Ethical considerations
+
+- Features include demographic and socioeconomic proxies; group fairness is
+  **not** audited here.
+- Predictions can be wrong; false positives/negatives both carry cost.
+- Serving rejects grade leakage columns (`G1`/`G2`/`G3`) in API requests.
+
+## Caveats and recommendations
+
+- Prefer train-selected operating thresholds over a blind 0.5 cutoff when
+  comparing to Phase 0.
+- Re-fit and re-register before treating any alias as current.
+- Keep educational disclaimer visible in README and UI contexts.
+
+## Serving
+
+- FastAPI: `GET /health`, `POST /predict`
+- UI: Next.js Early Signal dashboard
+- Containers: `docker compose up --build` (mount local `models/`)
