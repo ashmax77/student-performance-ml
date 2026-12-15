@@ -1,31 +1,16 @@
-"use client";
-
-import { useState } from "react";
-
-import { PredictForm } from "@/components/PredictForm";
-import type { StudentFeaturePayload } from "@/lib/types";
+import { Dashboard } from "@/components/Dashboard";
 
 export default function HomePage() {
-  const [lastPayload, setLastPayload] = useState<StudentFeaturePayload | null>(null);
-
   return (
     <main>
       <section className="hero-copy">
         <p>
-          Enter student attributes available before grades. Engineered v1 features
-          are computed by the FastAPI service — G1/G2/G3 are blocked.
+          Score one student with the Phase 7 FastAPI champion. Results show
+          at-risk class, probability, threshold, and live model meta from{" "}
+          <code>/health</code>.
         </p>
       </section>
-      <PredictForm
-        onSubmit={(payload) => {
-          setLastPayload(payload);
-        }}
-      />
-      {lastPayload ? (
-        <p className="placeholder" style={{ marginTop: "1rem" }}>
-          Form ready ({Object.keys(lastPayload).length} fields). Result view lands next.
-        </p>
-      ) : null}
+      <Dashboard />
     </main>
   );
 }
