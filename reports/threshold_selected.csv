@@ -1,0 +1,2 @@
+model,tuner,selection_split,selection_objective,precision,recall,f1,roc_auc,pr_auc,threshold,false_positives,false_positive_rate,predicted_positive_rate,phase0_rf_f1,f1_minus_phase0,beats_phase0_f1
+random_forest,grid,train,f1,0.5666666666666667,0.6538461538461539,0.6071428571428571,0.7641509433962265,0.6020357138082341,0.45,13.0,0.24528301886792453,0.379746835443038,0.511,0.09614285714285709,True

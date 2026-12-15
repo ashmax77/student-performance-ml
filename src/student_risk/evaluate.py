@@ -3,6 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
+import numpy as np
 import pandas as pd
 from sklearn.base import clone
 from sklearn.metrics import (
@@ -32,6 +33,7 @@ N_CV_SPLITS = 5
 DEFAULT_BEST_PARAMS_PATH = (
     PROJECT_ROOT / "configs" / "best_params_random_forest_grid.yaml"
 )
+DEFAULT_THRESHOLD_GRID = tuple(round(t, 2) for t in np.linspace(0.05, 0.95, 19))
 DEFAULT_CV_SCORING = {
     "f1": make_scorer(f1_score, zero_division=0),
     "precision": make_scorer(precision_score, zero_division=0),
@@ -292,7 +294,6 @@ def evaluate_final_holdout_from_yaml(
     *,
     random_state: int = RANDOM_STATE,
 ) -> pd.DataFrame:
-
     from .tuning import load_tune_result
 
     config_path = Path(path) if path is not None else DEFAULT_BEST_PARAMS_PATH
@@ -307,4 +308,170 @@ def evaluate_final_holdout_from_yaml(
             float(payload["best_score"]) if "best_score" in payload else None
         ),
         tuning_scoring=str(payload.get("scoring", "")),
+    )
+
+def compute_threshold_curve(
+    y_true: pd.Series,
+    y_proba,
+    *,
+    thresholds: tuple[float, ...] | list[float] | np.ndarray | None = None,
+) -> pd.DataFrame:
+    y = np.asarray(y_true).astype(int)
+    proba = np.asarray(y_proba, dtype=float)
+    if y.ndim != 1 or proba.ndim != 1:
+        raise ValueError("y_true and y_proba must be 1-d.")
+    if len(y) != len(proba):
+        raise ValueError("y_true and y_proba must have the same length.")
+
+    grid = (
+        DEFAULT_THRESHOLD_GRID
+        if thresholds is None
+        else tuple(float(t) for t in thresholds)
+    )
+    n_neg = int((y == 0).sum())
+    rows: list[dict[str, float | int]] = []
+    for threshold in grid:
+        pred = (proba >= threshold).astype(int)
+        fp = int(((pred == 1) & (y == 0)).sum())
+        tn = int(((pred == 0) & (y == 0)).sum())
+        rows.append(
+            {
+                "threshold": float(threshold),
+                "precision": float(precision_score(y, pred, zero_division=0)),
+                "recall": float(recall_score(y, pred, zero_division=0)),
+                "f1": float(f1_score(y, pred, zero_division=0)),
+                "predicted_positive_rate": float(pred.mean()),
+                "false_positives": fp,
+                "false_positive_rate": float(fp / n_neg) if n_neg else 0.0,
+                "true_negatives": tn,
+            }
+        )
+    return pd.DataFrame(rows)
+
+def select_operating_threshold(
+    curve: pd.DataFrame,
+    *,
+    objective: str = "f1",
+) -> dict[str, float | int]:
+    if curve.empty:
+        raise ValueError("threshold curve is empty.")
+    if objective not in curve.columns:
+        raise KeyError(f"objective '{objective}' not in curve columns {list(curve.columns)}")
+
+    ranked = curve.sort_values(
+        [objective, "threshold"],
+        ascending=[False, True],
+        kind="mergesort",
+    )
+    best = ranked.iloc[0]
+    return {
+        "threshold": float(best["threshold"]),
+        "precision": float(best["precision"]),
+        "recall": float(best["recall"]),
+        "f1": float(best["f1"]),
+        "false_positives": int(best["false_positives"]),
+        "false_positive_rate": float(best["false_positive_rate"]),
+        "predicted_positive_rate": float(best["predicted_positive_rate"]),
+        "objective": objective,
+        "objective_value": float(best[objective]),
+    }
+
+def metrics_at_threshold(
+    y_true: pd.Series,
+    y_proba,
+    threshold: float,
+) -> dict[str, float]:
+    y = np.asarray(y_true).astype(int)
+    proba = np.asarray(y_proba, dtype=float)
+    pred = (proba >= threshold).astype(int)
+    n_neg = int((y == 0).sum())
+    fp = int(((pred == 1) & (y == 0)).sum())
+    base = compute_classification_metrics(y_true, pred, proba)
+    base["threshold"] = float(threshold)
+    base["false_positives"] = float(fp)
+    base["false_positive_rate"] = float(fp / n_neg) if n_neg else 0.0
+    base["predicted_positive_rate"] = float(pred.mean())
+    return base
+
+def analyze_thresholds_for_tuned_model(
+    model_name: str,
+    best_params: dict[str, Any],
+    split: TrainTestSplit | None = None,
+    *,
+    random_state: int = RANDOM_STATE,
+    thresholds: tuple[float, ...] | list[float] | np.ndarray | None = None,
+    objective: str = "f1",
+    tuner: str | None = None,
+) -> dict[str, Any]:
+
+    if split is None:
+        _, _, split = load_split_for_training(random_state=random_state)
+
+    pipeline = fit_tuned_advanced_pipeline(
+        model_name,
+        best_params,
+        split,
+        random_state=random_state,
+    )
+    train_proba = pipeline.predict_proba(split.X_train)[:, 1]
+    test_proba = pipeline.predict_proba(split.X_test)[:, 1]
+
+    train_curve = compute_threshold_curve(
+        split.y_train, train_proba, thresholds=thresholds
+    )
+    test_curve = compute_threshold_curve(
+        split.y_test, test_proba, thresholds=thresholds
+    )
+    selection = select_operating_threshold(train_curve, objective=objective)
+    selected_threshold = float(selection["threshold"])
+
+    test_at_selected = metrics_at_threshold(
+        split.y_test, test_proba, selected_threshold
+    )
+    default_at_half = metrics_at_threshold(split.y_test, test_proba, 0.5)
+
+    comparison = pd.DataFrame(
+        [
+            {
+                "model": model_name,
+                "tuner": tuner if tuner is not None else "",
+                "selection_split": "train",
+                "selection_objective": objective,
+                **test_at_selected,
+            }
+        ]
+    ).set_index("model")
+    comparison = add_phase0_comparison(comparison)
+
+    return {
+        "model_name": model_name,
+        "tuner": tuner if tuner is not None else "",
+        "train_curve": train_curve,
+        "test_curve": test_curve,
+        "selection": selection,
+        "test_at_selected": test_at_selected,
+        "test_at_0_5": default_at_half,
+        "comparison": comparison,
+    }
+
+def analyze_thresholds_from_yaml(
+    path: Path | str | None = None,
+    split: TrainTestSplit | None = None,
+    *,
+    random_state: int = RANDOM_STATE,
+    thresholds: tuple[float, ...] | list[float] | np.ndarray | None = None,
+    objective: str = "f1",
+) -> dict[str, Any]:
+    from .tuning import load_tune_result
+
+    config_path = Path(path) if path is not None else DEFAULT_BEST_PARAMS_PATH
+    payload = load_tune_result(config_path)
+    return analyze_thresholds_for_tuned_model(
+        str(payload["model_name"]),
+        dict(payload["best_params"]),
+        split,
+        random_state=random_state,
+        thresholds=thresholds,
+        objective=objective,
+        tuner=str(payload.get("tuner", "")),
     )
