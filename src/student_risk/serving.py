@@ -4,15 +4,20 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Mapping
 
-from .data import PROJECT_ROOT
+import pandas as pd
+
+from .data import LEAKAGE_COLUMNS, PROJECT_ROOT
+from .features import FEATURE_SET_VERSION, prepare_feature_matrix
 from .tracking import (
     DEFAULT_MODEL_ALIAS,
     DEFAULT_REGISTERED_MODEL_NAME,
     DEFAULT_TRACKING_URI,
     configure_tracking,
 )
+
+DEFAULT_PREDICT_THRESHOLD = 0.5
 
 DEFAULT_JOBLIB_PATH = PROJECT_ROOT / "models" / "student_risk_pipeline.joblib"
 DEFAULT_MODEL_URI = f"models:/{DEFAULT_REGISTERED_MODEL_NAME}@{DEFAULT_MODEL_ALIAS}"
@@ -113,3 +118,39 @@ def load_champion_model(
             "Failed to load champion model from MLflow and joblib fallback. "
             + " | ".join(errors)
         ) from exc
+
+
+def build_feature_frame(features: Mapping[str, Any]) -> pd.DataFrame:
+    """Build a one-row v1 feature matrix; reject grade leakage columns."""
+    leaked = [c for c in LEAKAGE_COLUMNS if c in features]
+    if leaked:
+        raise ValueError(f"Leakage columns are not allowed: {leaked}")
+    frame = pd.DataFrame([dict(features)])
+    return prepare_feature_matrix(frame, version=FEATURE_SET_VERSION)
+
+
+def predict_at_risk(
+    pipeline: Any,
+    features: Mapping[str, Any],
+    *,
+    threshold: float = DEFAULT_PREDICT_THRESHOLD,
+) -> dict[str, Any]:
+    """
+    Score one student and apply a decision threshold to P(at_risk=1).
+
+    Returns class, probability, and the threshold used.
+    """
+    if not 0.0 <= float(threshold) <= 1.0:
+        raise ValueError("threshold must be between 0 and 1")
+    matrix = build_feature_frame(features)
+    if not hasattr(pipeline, "predict_proba"):
+        raise TypeError("Loaded pipeline does not support predict_proba")
+    probability = float(pipeline.predict_proba(matrix)[0, 1])
+    predicted_class = int(probability >= float(threshold))
+    return {
+        "at_risk": bool(predicted_class),
+        "predicted_class": predicted_class,
+        "probability": probability,
+        "threshold": float(threshold),
+        "feature_set_version": FEATURE_SET_VERSION,
+    }

@@ -7,18 +7,22 @@ import sys
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI
+from fastapi import FastAPI, HTTPException
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = PROJECT_ROOT / "src"
-if str(SRC_DIR) not in sys.path:
-    sys.path.insert(0, str(SRC_DIR))
+for path in (str(PROJECT_ROOT), str(SRC_DIR)):
+    if path not in sys.path:
+        sys.path.insert(0, path)
 
+from api.schemas import PredictResponse, StudentFeatureRequest  # noqa: E402
 from student_risk.serving import (  # noqa: E402
     DEFAULT_JOBLIB_PATH,
     DEFAULT_MODEL_URI,
+    DEFAULT_PREDICT_THRESHOLD,
     LoadedModel,
     load_champion_model,
+    predict_at_risk,
 )
 from student_risk.tracking import DEFAULT_TRACKING_URI  # noqa: E402
 
@@ -67,3 +71,21 @@ def get_loaded_model() -> LoadedModel:
     if model is None:
         raise RuntimeError("Model is not loaded. Is the application lifespan running?")
     return model
+
+
+@app.post("/predict", response_model=PredictResponse)
+def predict(request: StudentFeatureRequest) -> PredictResponse:
+    """Return at-risk class + probability for one student (v1 features, no grades)."""
+    loaded = get_loaded_model()
+    threshold = (
+        DEFAULT_PREDICT_THRESHOLD if request.threshold is None else float(request.threshold)
+    )
+    try:
+        result = predict_at_risk(
+            loaded.pipeline,
+            request.feature_dict(),
+            threshold=threshold,
+        )
+    except (KeyError, ValueError, TypeError) as exc:
+        raise HTTPException(status_code=400, detail=str(exc)) from exc
+    return PredictResponse(**result)

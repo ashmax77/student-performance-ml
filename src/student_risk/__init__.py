@@ -49,8 +49,10 @@ from .explain import (
 from .serving import (
     DEFAULT_JOBLIB_PATH,
     DEFAULT_MODEL_URI,
+    DEFAULT_PREDICT_THRESHOLD,
     LoadedModel,
     load_champion_model,
+    predict_at_risk,
 )
 from .tracking import (
     DEFAULT_EXPERIMENT_NAME,
@@ -170,6 +172,8 @@ __all__ = [
     "LoadedModel",
     "DEFAULT_JOBLIB_PATH",
     "DEFAULT_MODEL_URI",
+    "DEFAULT_PREDICT_THRESHOLD",
+    "predict_at_risk",
     "log_artifacts_for_final_holdout",
     "log_final_holdout_run",
     "log_run_artifacts",
