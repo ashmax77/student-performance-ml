@@ -4,6 +4,7 @@ import os
 import sys
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = PROJECT_ROOT / "src"
@@ -78,6 +79,16 @@ class ApiServingTests(unittest.TestCase):
         with TestClient(app) as client:
             response = client.post("/predict", json=payload)
         self.assertEqual(response.status_code, 422)
+
+    def test_predict_maps_unexpected_feature_errors_to_400(self):
+        with TestClient(app) as client:
+            with patch(
+                "student_risk.serving.prepare_feature_matrix",
+                side_effect=AttributeError("simulated prep failure"),
+            ):
+                response = client.post("/predict", json=self.payload)
+        self.assertEqual(response.status_code, 400)
+        self.assertIn("Invalid feature payload", response.json()["detail"])
 
     def test_predict_at_risk_helper_matches_api(self):
         with TestClient(app) as client:

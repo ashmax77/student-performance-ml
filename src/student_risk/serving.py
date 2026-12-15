@@ -125,8 +125,13 @@ def build_feature_frame(features: Mapping[str, Any]) -> pd.DataFrame:
     leaked = [c for c in LEAKAGE_COLUMNS if c in features]
     if leaked:
         raise ValueError(f"Leakage columns are not allowed: {leaked}")
-    frame = pd.DataFrame([dict(features)])
-    return prepare_feature_matrix(frame, version=FEATURE_SET_VERSION)
+    try:
+        frame = pd.DataFrame([dict(features)])
+        return prepare_feature_matrix(frame, version=FEATURE_SET_VERSION)
+    except (KeyError, ValueError, TypeError):
+        raise
+    except Exception as exc:  # noqa: BLE001 — normalize odd prep failures for API 400s
+        raise ValueError(f"Invalid feature payload: {exc}") from exc
 
 
 def predict_at_risk(
@@ -139,13 +144,21 @@ def predict_at_risk(
     Score one student and apply a decision threshold to P(at_risk=1).
 
     Returns class, probability, and the threshold used.
+    Input/feature failures raise ``ValueError`` / ``TypeError`` / ``KeyError``
+    so HTTP handlers can map them to 400 instead of an unhandled 500.
     """
     if not 0.0 <= float(threshold) <= 1.0:
         raise ValueError("threshold must be between 0 and 1")
     matrix = build_feature_frame(features)
     if not hasattr(pipeline, "predict_proba"):
         raise TypeError("Loaded pipeline does not support predict_proba")
-    probability = float(pipeline.predict_proba(matrix)[0, 1])
+    try:
+        proba = pipeline.predict_proba(matrix)
+        probability = float(proba[0, 1])
+    except (KeyError, ValueError, TypeError, AttributeError, IndexError):
+        raise
+    except Exception as exc:  # noqa: BLE001 — treat unusable request/model I/O as client-facing
+        raise ValueError(f"Unable to score feature payload: {exc}") from exc
     predicted_class = int(probability >= float(threshold))
     return {
         "at_risk": bool(predicted_class),

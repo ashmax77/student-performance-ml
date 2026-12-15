@@ -117,6 +117,8 @@ def predict(request: StudentFeatureRequest) -> PredictResponse:
             request.feature_dict(),
             threshold=threshold,
         )
-    except (KeyError, ValueError, TypeError) as exc:
+    except (KeyError, ValueError, TypeError, AttributeError, IndexError) as exc:
+        # Feature prep / scoring input failures → 400 (serving helpers also
+        # normalize rarer exceptions into ValueError for this path).
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     return PredictResponse(**result)
