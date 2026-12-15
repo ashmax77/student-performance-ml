@@ -13,9 +13,11 @@ from student_risk.evaluate import (
     DEFAULT_BEST_PARAMS_PATH,
     PHASE0_RF_F1_AT_RISK,
     evaluate_final_holdout_from_yaml,
+    save_final_evaluation_figures_from_yaml,
 )
 
 REPORTS_DIR = PROJECT_ROOT / "reports"
+
 
 def main() -> None:
     parser = argparse.ArgumentParser(
@@ -34,6 +36,14 @@ def main() -> None:
         "--save-csv",
         action="store_true",
         help="Write reports/final_holdout_metrics.csv.",
+    )
+    parser.add_argument(
+        "--save-figures",
+        action="store_true",
+        help=(
+            "Write confusion matrix, learning curve, and threshold FP tradeoff "
+            "PNGs under reports/figures/."
+        ),
     )
     args = parser.parse_args()
 
@@ -66,6 +76,12 @@ def main() -> None:
         path = REPORTS_DIR / "final_holdout_metrics.csv"
         results.to_csv(path)
         print(f"Wrote {path.relative_to(PROJECT_ROOT)}")
+
+    if args.save_figures:
+        paths = save_final_evaluation_figures_from_yaml(config_path)
+        for label, path in paths.items():
+            print(f"Wrote {label}: {path.relative_to(PROJECT_ROOT)}")
+
 
 if __name__ == "__main__":
     main()

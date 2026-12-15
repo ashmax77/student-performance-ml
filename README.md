@@ -97,9 +97,10 @@ Branch: `feat/explainability-shap`
 | Node | Implementation |
 | --- | --- |
 | **Final test evaluation** | [`src/student_risk/evaluate.py`](src/student_risk/evaluate.py) — load best-params YAML → refit on train → outer-test metrics vs Phase 0 RF F1 **0.511**; CLI [`scripts/run_final_holdout.py`](scripts/run_final_holdout.py) |
-| **Threshold analysis** | Train-selected operating threshold (F1 by default), scored once on test; CLI [`scripts/run_threshold_analysis.py`](scripts/run_threshold_analysis.py) |
+| **Threshold analysis** | Train-selected operating threshold (F1 by default), scored once on test; FP/F1 sweep figure; CLI [`scripts/run_threshold_analysis.py`](scripts/run_threshold_analysis.py) |
+| **Evaluation figures** | Confusion matrix (outer test), learning curve (train CV), threshold FP tradeoff → [`reports/figures/`](reports/figures/) via `--save-figures` |
 | **Explainability** | [`src/student_risk/explain.py`](src/student_risk/explain.py) — TreeExplainer mean \|SHAP\| + sklearn permutation importance; CLI [`scripts/run_explainability.py`](scripts/run_explainability.py) |
-| **Reports** | Metrics CSVs under [`reports/`](reports/); importance bar charts under [`reports/figures/`](reports/figures/) |
+| **Reports** | Metrics CSVs under [`reports/`](reports/); EDA / eval / SHAP figures under [`reports/figures/`](reports/figures/) (committed) |
 
 Example (tuned RF + grid, default config): default-threshold holdout F1 **0.500** (vs 0.511); train-selected threshold **0.45** → test F1 **0.607**. Top drivers: prior failures / absences (SHAP) and `failures` / `study_goout_ratio` (permutation).
 
@@ -163,10 +164,11 @@ flowchart LR
 Published so far:
 
 - Baseline / tuner / final-holdout / threshold comparison tables (vs Phase 0 F1 **0.511**)
+- Confusion matrix, learning curve, and threshold FP-tradeoff figures
 - SHAP and permutation-importance bar charts + CSVs
 - Reproducible CLIs under `scripts/` and library code under `src/student_risk/`
 
-Still planned: confusion matrices / learning curves, MLflow logs, model card under `docs/`.
+Still planned: MLflow logs, model card under `docs/`.
 
 ### Reports catalog
 
@@ -176,6 +178,7 @@ Still planned: confusion matrices / learning curves, MLflow logs, model card und
 | `reports/baseline_*.csv` | `scripts/run_baseline_cv.py --save-csv` |
 | `reports/tuner_comparison.csv` | `scripts/run_hyperparameter_search.py --save-csv` |
 | `reports/final_holdout_metrics.csv` | `scripts/run_final_holdout.py --save-csv` |
+| `reports/figures/confusion_matrix_*.png`, `learning_curve_*.png`, `threshold_fp_tradeoff_*.png` | `scripts/run_final_holdout.py --save-figures` |
 | `reports/threshold_curve_*.csv`, `threshold_selected.csv` | `scripts/run_threshold_analysis.py --save-csv` |
 | `reports/shap_importance_*.csv`, `permutation_importance_*.csv` | `scripts/run_explainability.py` |
 | `reports/figures/shap_importance_*.png`, `permutation_importance_*.png` | `scripts/run_explainability.py` |
@@ -273,7 +276,7 @@ Defaults use a small search budget (`--n-iter` / `--n-trials` = 4). Winner YAML 
 Run Phase 5 final holdout, threshold analysis, and explainability (default config: `configs/best_params_random_forest_grid.yaml`):
 
 ```bash
-python scripts/run_final_holdout.py --save-csv
+python scripts/run_final_holdout.py --save-csv --save-figures
 python scripts/run_threshold_analysis.py --save-csv
 python scripts/run_explainability.py
 ```

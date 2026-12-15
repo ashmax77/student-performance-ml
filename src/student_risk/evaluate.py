@@ -7,14 +7,16 @@ import numpy as np
 import pandas as pd
 from sklearn.base import clone
 from sklearn.metrics import (
+    ConfusionMatrixDisplay,
     average_precision_score,
+    confusion_matrix,
     f1_score,
     make_scorer,
     precision_score,
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.model_selection import StratifiedKFold, cross_validate, learning_curve
 
 from .data import PROJECT_ROOT
 from .models import (
@@ -33,6 +35,7 @@ N_CV_SPLITS = 5
 DEFAULT_BEST_PARAMS_PATH = (
     PROJECT_ROOT / "configs" / "best_params_random_forest_grid.yaml"
 )
+DEFAULT_FIGURES_DIR = PROJECT_ROOT / "reports" / "figures"
 DEFAULT_THRESHOLD_GRID = tuple(round(t, 2) for t in np.linspace(0.05, 0.95, 19))
 DEFAULT_CV_SCORING = {
     "f1": make_scorer(f1_score, zero_division=0),
@@ -475,3 +478,269 @@ def analyze_thresholds_from_yaml(
         objective=objective,
         tuner=str(payload.get("tuner", "")),
     )
+
+
+def _ensure_figures_dir(figures_dir: Path) -> Path:
+    figures_dir.mkdir(parents=True, exist_ok=True)
+    return figures_dir
+
+
+def plot_confusion_matrix_figure(
+    y_true: pd.Series,
+    y_pred,
+    *,
+    output_path: Path,
+    title: str = "Confusion matrix (outer test)",
+    labels: tuple[str, str] = ("Not at risk", "At risk"),
+) -> Path:
+    """Write a confusion-matrix PNG for binary holdout predictions."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    cm = confusion_matrix(y_true, y_pred, labels=[0, 1])
+    fig, ax = plt.subplots(figsize=(5.5, 4.5))
+    disp = ConfusionMatrixDisplay(confusion_matrix=cm, display_labels=list(labels))
+    disp.plot(ax=ax, colorbar=False, cmap="Blues")
+    ax.set_title(title)
+    fig.tight_layout()
+    _ensure_figures_dir(output_path.parent)
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return output_path
+
+
+def plot_learning_curve_figure(
+    pipeline: PipelineLike,
+    features: pd.DataFrame,
+    target: pd.Series,
+    *,
+    output_path: Path,
+    scoring: str = "f1",
+    n_splits: int = 3,
+    random_state: int = RANDOM_STATE,
+    title: str = "Learning curve (train holdout CV)",
+) -> Path:
+    """
+    Learning curve on the **train holdout only** (stratified CV).
+
+    Uses an unfitted clone so the outer test set is never touched.
+    """
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    cv = make_stratified_kfold(n_splits=n_splits, random_state=random_state)
+    scorer = (
+        make_scorer(f1_score, zero_division=0)
+        if scoring == "f1"
+        else make_scorer(average_precision_score, response_method="predict_proba")
+    )
+    train_sizes, train_scores, valid_scores = learning_curve(
+        clone(pipeline),
+        features,
+        target,
+        cv=cv,
+        scoring=scorer,
+        train_sizes=np.linspace(0.3, 1.0, 5),
+        n_jobs=None,
+        shuffle=True,
+        random_state=random_state,
+    )
+    train_mean = train_scores.mean(axis=1)
+    train_std = train_scores.std(axis=1)
+    valid_mean = valid_scores.mean(axis=1)
+    valid_std = valid_scores.std(axis=1)
+
+    fig, ax = plt.subplots(figsize=(7, 4.5))
+    ax.fill_between(
+        train_sizes,
+        train_mean - train_std,
+        train_mean + train_std,
+        alpha=0.15,
+        color="#4C78A8",
+    )
+    ax.fill_between(
+        train_sizes,
+        valid_mean - valid_std,
+        valid_mean + valid_std,
+        alpha=0.15,
+        color="#F58518",
+    )
+    ax.plot(train_sizes, train_mean, "o-", color="#4C78A8", label="Train")
+    ax.plot(train_sizes, valid_mean, "o-", color="#F58518", label="CV validation")
+    ax.set_xlabel("Training examples")
+    ax.set_ylabel(scoring)
+    ax.set_title(title)
+    ax.set_ylim(0.0, 1.05)
+    ax.legend(loc="best")
+    fig.tight_layout()
+    _ensure_figures_dir(output_path.parent)
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return output_path
+
+
+def plot_threshold_fp_figure(
+    curve: pd.DataFrame,
+    *,
+    output_path: Path,
+    title: str = "Threshold sweep — false positives vs cut-off",
+    selected_threshold: float | None = None,
+) -> Path:
+    """Plot false positives (and F1) against decision threshold."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    fig, ax1 = plt.subplots(figsize=(7.5, 4.5))
+    ax1.plot(
+        curve["threshold"],
+        curve["false_positives"],
+        "o-",
+        color="#E45756",
+        label="False positives",
+    )
+    ax1.set_xlabel("Decision threshold")
+    ax1.set_ylabel("False positives", color="#E45756")
+    ax1.tick_params(axis="y", labelcolor="#E45756")
+
+    ax2 = ax1.twinx()
+    ax2.plot(curve["threshold"], curve["f1"], "s--", color="#4C78A8", label="F1")
+    ax2.set_ylabel("F1", color="#4C78A8")
+    ax2.tick_params(axis="y", labelcolor="#4C78A8")
+    ax2.set_ylim(0.0, 1.05)
+
+    if selected_threshold is not None:
+        ax1.axvline(
+            selected_threshold,
+            color="#54A24B",
+            linestyle=":",
+            label=f"Selected ({selected_threshold:.2f})",
+        )
+
+    lines1, labels1 = ax1.get_legend_handles_labels()
+    lines2, labels2 = ax2.get_legend_handles_labels()
+    ax1.legend(lines1 + lines2, labels1 + labels2, loc="best")
+    ax1.set_title(title)
+    fig.tight_layout()
+    _ensure_figures_dir(output_path.parent)
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return output_path
+
+
+def save_final_evaluation_figures(
+    model_name: str,
+    best_params: dict[str, Any],
+    split: TrainTestSplit | None = None,
+    *,
+    random_state: int = RANDOM_STATE,
+    figures_dir: Path | str | None = None,
+    tuner: str | None = None,
+    threshold: float = 0.5,
+    learning_scoring: str = "f1",
+    n_splits: int = 3,
+) -> dict[str, Path]:
+    """
+    Confusion matrix (outer test) + learning curve (train CV) for the tuned model.
+    """
+    if split is None:
+        _, _, split = load_split_for_training(random_state=random_state)
+
+    fig_dir = _ensure_figures_dir(
+        Path(figures_dir) if figures_dir is not None else DEFAULT_FIGURES_DIR
+    )
+    label = f"{model_name}" + (f"_{tuner}" if tuner else "")
+
+    # Unfitted pipeline for learning curves (train holdout only).
+    unfitted = build_advanced_pipelines(
+        split.X_train,
+        split.y_train,
+        random_state=random_state,
+    )[model_name].set_params(**best_params)
+    learning_path = plot_learning_curve_figure(
+        unfitted,
+        split.X_train,
+        split.y_train,
+        output_path=fig_dir / f"learning_curve_{label}.png",
+        scoring=learning_scoring,
+        n_splits=n_splits,
+        random_state=random_state,
+        title=f"Learning curve ({learning_scoring}) — {model_name}",
+    )
+
+    fitted = fit_tuned_advanced_pipeline(
+        model_name,
+        best_params,
+        split,
+        random_state=random_state,
+    )
+    proba = fitted.predict_proba(split.X_test)[:, 1]
+    preds = (proba >= threshold).astype(int)
+    cm_path = plot_confusion_matrix_figure(
+        split.y_test,
+        preds,
+        output_path=fig_dir / f"confusion_matrix_{label}.png",
+        title=f"Confusion matrix @ {threshold:.2f} — {model_name} (outer test)",
+    )
+    return {
+        "confusion_matrix": cm_path,
+        "learning_curve": learning_path,
+    }
+
+
+def save_final_evaluation_figures_from_yaml(
+    path: Path | str | None = None,
+    split: TrainTestSplit | None = None,
+    *,
+    random_state: int = RANDOM_STATE,
+    figures_dir: Path | str | None = None,
+    threshold: float = 0.5,
+    learning_scoring: str = "f1",
+    n_splits: int = 3,
+    include_threshold_fp_plot: bool = True,
+) -> dict[str, Path]:
+    """Load best-params YAML and write evaluation figures under reports/figures/."""
+    from .tuning import load_tune_result
+
+    config_path = Path(path) if path is not None else DEFAULT_BEST_PARAMS_PATH
+    payload = load_tune_result(config_path)
+    model_name = str(payload["model_name"])
+    best_params = dict(payload["best_params"])
+    tuner = str(payload.get("tuner", ""))
+
+    paths = save_final_evaluation_figures(
+        model_name,
+        best_params,
+        split,
+        random_state=random_state,
+        figures_dir=figures_dir,
+        tuner=tuner,
+        threshold=threshold,
+        learning_scoring=learning_scoring,
+        n_splits=n_splits,
+    )
+
+    if include_threshold_fp_plot:
+        analysis = analyze_thresholds_for_tuned_model(
+            model_name,
+            best_params,
+            split,
+            random_state=random_state,
+            tuner=tuner,
+        )
+        fig_dir = _ensure_figures_dir(
+            Path(figures_dir) if figures_dir is not None else DEFAULT_FIGURES_DIR
+        )
+        label = f"{model_name}" + (f"_{tuner}" if tuner else "")
+        paths["threshold_fp"] = plot_threshold_fp_figure(
+            analysis["train_curve"],
+            output_path=fig_dir / f"threshold_fp_tradeoff_{label}.png",
+            title=f"Train threshold sweep — FP vs cut-off ({model_name})",
+            selected_threshold=float(analysis["selection"]["threshold"]),
+        )
+    return paths
