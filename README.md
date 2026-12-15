@@ -58,17 +58,15 @@ End-to-end notebook workflow in [`notebooks/book.ipynb`](notebooks/book.ipynb):
 - Reproducible EDA via [`scripts/run_eda.py`](scripts/run_eda.py) → figures in [`reports/figures/`](reports/figures/)
 - Tests in [`tests/test_data.py`](tests/test_data.py) and [`tests/test_workflow.py`](tests/test_workflow.py)
 
-### Phase 2 — Train/Test Split → Preprocessing → FeatureEngineering (in progress)
+### Phase 2 — Train/Test Split → Preprocessing → FeatureEngineering (implemented)
 
 Branch: `feat/preprocess-and-features`
 
-| Node | Implementation on this branch |
+| Node | Implementation |
 | --- | --- |
-| **Train/Test Split** | Fixed stratified 80/20 holdout helper with `random_state=42` (same as Phase 0 for comparability) |
-| **Preprocessing** | `build_preprocessor()` using scikit-learn `ColumnTransformer` + `Pipeline` (impute, scale, one-hot); **fit on train only** |
-| **FeatureEngineering** | Light academic/behavioural features available at prediction time (ratios/bins from existing fields; **no grades**); versioned feature list (constant or config) |
-
-**Done when:** unit tests prove the preprocessor is fit on train only, transform works on feature-only rows, and grade leakage remains impossible.
+| **Train/Test Split** | [`src/student_risk/split.py`](src/student_risk/split.py) — stratified 80/20, `random_state=42` |
+| **Preprocessing** | [`src/student_risk/preprocess.py`](src/student_risk/preprocess.py) — `build_preprocessor()` (impute, scale, one-hot); **fit on train only** |
+| **FeatureEngineering** | [`src/student_risk/features.py`](src/student_risk/features.py) — prediction-time ratios/bins (**no grades**); versioned list `FEATURE_SET_VERSION = "v1"` / `FEATURE_NAMES_V1` |
 
 ### Phase 0 baseline (documented — to beat)
 
@@ -110,9 +108,9 @@ flowchart LR
 | Component | Proposed implementation | Status |
 | --- | --- | --- |
 | Data analysis | EDA, missing values, correlations, outlier analysis | Phase 1 (script + figures) |
-| Train / test split | Stratified holdout (`random_state=42`) | Phase 2 (in progress) |
-| Preprocessing | Scikit-learn `Pipeline`, `ColumnTransformer` (impute, scale, one-hot; fit on train only) | Phase 2 (in progress) |
-| Feature engineering | Academic and behavioural features available at prediction time (no grades); versioned feature list | Phase 2 (in progress) |
+| Train / test split | Stratified holdout (`random_state=42`) | Phase 2 (done) |
+| Preprocessing | Scikit-learn `Pipeline`, `ColumnTransformer` (impute, scale, one-hot; fit on train only) | Phase 2 (done) |
+| Feature engineering | Academic and behavioural features available at prediction time (no grades); versioned feature list `v1` | Phase 2 (done) |
 | Baseline models | Dummy Classifier, Logistic Regression | Partial (LR done) |
 | Advanced models | Random Forest, XGBoost, LightGBM | Partial (RF done) |
 | Class imbalance | Class weighting, SMOTE where appropriate | Planned |
@@ -143,7 +141,7 @@ ML01-intern/
 ├── data/                      # Dataset files (raw CSV excluded from Git)
 ├── notebooks/                 # Phase 0 EDA and baseline training
 ├── scripts/                   # Reproducible CLI entry points (e.g. run_eda.py)
-├── src/student_risk/          # data + eda (done); features/preprocess (Phase 2); models later
+├── src/student_risk/          # data, eda, split, preprocess, features (Phases 1–2); models later
 ├── api/                       # Planned: FastAPI inference service
 ├── frontend/                  # Planned: Next.js risk dashboard
 ├── experiments/               # Planned: Optuna / run artifacts (local)
