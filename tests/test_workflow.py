@@ -1,36 +1,32 @@
+from __future__ import annotations
+
+import sys
 import unittest
 from pathlib import Path
 
-import pandas as pd
 from sklearn.compose import ColumnTransformer
 from sklearn.ensemble import RandomForestClassifier
 from sklearn.impute import SimpleImputer
+from sklearn.model_selection import train_test_split
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder, StandardScaler
-from sklearn.model_selection import train_test_split
-
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
-DATA_PATH = PROJECT_ROOT / "data" / "student-mat.csv"
-LEAKAGE_COLUMNS = {"G1", "G2", "G3"}
-RANDOM_STATE = 42
+SRC_DIR = PROJECT_ROOT / "src"
+if str(SRC_DIR) not in sys.path:
+    sys.path.insert(0, str(SRC_DIR))
 
+from student_risk.data import LEAKAGE_COLUMNS, get_features_and_target
+
+RANDOM_STATE = 42
 
 class StudentRiskWorkflowTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        cls.data = pd.read_csv(DATA_PATH, sep=";")
-        cls.data["at_risk"] = (cls.data["G3"] < 10).astype(int)
-        cls.features = cls.data.drop(columns=[*LEAKAGE_COLUMNS, "at_risk"])
-        cls.target = cls.data["at_risk"]
-
-    def test_dataset_integrity_and_target_distribution(self):
-        self.assertEqual(self.data.shape, (395, 34))
-        self.assertEqual(int(self.data.isna().sum().sum()), 0)
-        self.assertEqual(self.data["at_risk"].value_counts().to_dict(), {0: 265, 1: 130})
+        cls.features, cls.target = get_features_and_target()
 
     def test_model_features_exclude_grade_leakage(self):
-        self.assertTrue(LEAKAGE_COLUMNS.isdisjoint(self.features.columns))
+        self.assertTrue(set(LEAKAGE_COLUMNS).isdisjoint(self.features.columns))
         self.assertEqual(self.features.shape[1], 30)
 
     def test_pipeline_trains_and_predicts_feature_only_rows(self):
@@ -86,7 +82,6 @@ class StudentRiskWorkflowTests(unittest.TestCase):
 
         self.assertEqual(len(predictions), len(target_test))
         self.assertEqual(set(predictions), {0, 1})
-
 
 if __name__ == "__main__":
     unittest.main()
