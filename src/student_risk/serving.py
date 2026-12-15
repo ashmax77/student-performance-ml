@@ -1,0 +1,115 @@
+"""Load the champion sklearn pipeline for HTTP serving."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Any
+
+from .data import PROJECT_ROOT
+from .tracking import (
+    DEFAULT_MODEL_ALIAS,
+    DEFAULT_REGISTERED_MODEL_NAME,
+    DEFAULT_TRACKING_URI,
+    configure_tracking,
+)
+
+DEFAULT_JOBLIB_PATH = PROJECT_ROOT / "models" / "student_risk_pipeline.joblib"
+DEFAULT_MODEL_URI = f"models:/{DEFAULT_REGISTERED_MODEL_NAME}@{DEFAULT_MODEL_ALIAS}"
+
+
+@dataclass(frozen=True)
+class LoadedModel:
+    """Serving-time model handle with provenance for health/meta responses."""
+
+    pipeline: Any
+    source: str
+    model_uri: str
+    registered_model_name: str | None = None
+    alias: str | None = None
+    version: str | None = None
+
+
+def _load_from_mlflow(
+    model_uri: str,
+    *,
+    tracking_uri: str | Path | None = None,
+) -> LoadedModel:
+    import mlflow
+    import mlflow.sklearn
+    from mlflow import MlflowClient
+
+    configure_tracking(tracking_uri)
+    pipeline = mlflow.sklearn.load_model(model_uri)
+
+    registered_name: str | None = None
+    alias: str | None = None
+    version: str | None = None
+    if model_uri.startswith("models:/") and "@" in model_uri:
+        # models:/name@alias
+        body = model_uri.removeprefix("models:/")
+        registered_name, alias = body.split("@", 1)
+        try:
+            client = MlflowClient()
+            mv = client.get_model_version_by_alias(registered_name, alias)
+            version = str(mv.version)
+        except Exception:
+            version = None
+
+    return LoadedModel(
+        pipeline=pipeline,
+        source="mlflow",
+        model_uri=model_uri,
+        registered_model_name=registered_name,
+        alias=alias,
+        version=version,
+    )
+
+
+def _load_from_joblib(path: Path) -> LoadedModel:
+    import joblib
+
+    if not path.exists():
+        raise FileNotFoundError(f"Joblib model not found: {path}")
+    pipeline = joblib.load(path)
+    return LoadedModel(
+        pipeline=pipeline,
+        source="joblib",
+        model_uri=str(path.resolve()),
+        registered_model_name=None,
+        alias=None,
+        version=None,
+    )
+
+
+def load_champion_model(
+    *,
+    model_uri: str | None = None,
+    joblib_path: Path | str | None = None,
+    tracking_uri: str | Path | None = None,
+    prefer_mlflow: bool = True,
+) -> LoadedModel:
+    """
+    Load the serving pipeline from MLflow Model Registry, falling back to joblib.
+
+    Default URI is ``models:/student_risk_model@champion``. If MLflow load fails
+    (no registry / no tracking store), load ``models/student_risk_pipeline.joblib``.
+    """
+    uri = model_uri or DEFAULT_MODEL_URI
+    path = Path(joblib_path) if joblib_path is not None else DEFAULT_JOBLIB_PATH
+    errors: list[str] = []
+
+    if prefer_mlflow:
+        try:
+            return _load_from_mlflow(uri, tracking_uri=tracking_uri or DEFAULT_TRACKING_URI)
+        except Exception as exc:  # noqa: BLE001 — intentional fallback to joblib
+            errors.append(f"mlflow({uri}): {exc}")
+
+    try:
+        return _load_from_joblib(path)
+    except Exception as exc:
+        errors.append(f"joblib({path}): {exc}")
+        raise RuntimeError(
+            "Failed to load champion model from MLflow and joblib fallback. "
+            + " | ".join(errors)
+        ) from exc

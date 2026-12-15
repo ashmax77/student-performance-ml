@@ -46,6 +46,12 @@ from .explain import (
     explain_from_yaml,
     explain_tuned_model,
 )
+from .serving import (
+    DEFAULT_JOBLIB_PATH,
+    DEFAULT_MODEL_URI,
+    LoadedModel,
+    load_champion_model,
+)
 from .tracking import (
     DEFAULT_EXPERIMENT_NAME,
     DEFAULT_MLRUNS_DIR,
@@ -159,7 +165,11 @@ __all__ = [
     "explain_tuned_model",
     "get_bayes_search_spaces",
     "get_param_grid",
+    "load_champion_model",
     "load_tune_result",
+    "LoadedModel",
+    "DEFAULT_JOBLIB_PATH",
+    "DEFAULT_MODEL_URI",
     "log_artifacts_for_final_holdout",
     "log_final_holdout_run",
     "log_run_artifacts",
