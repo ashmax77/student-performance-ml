@@ -13,6 +13,14 @@ from .features import (
     get_engineered_features_and_target,
     prepare_feature_matrix,
 )
+from .evaluate import (
+    DEFAULT_CV_SCORING,
+    N_CV_SPLITS,
+    cross_validate_baseline_models,
+    cross_validate_pipeline,
+    make_stratified_kfold,
+    summarize_cv_scores,
+)
 from .models import (
     BASELINE_MODEL_NAMES,
     build_baseline_pipelines,
@@ -26,7 +34,9 @@ from .split import RANDOM_STATE, TEST_SIZE, TrainTestSplit, stratified_train_tes
 
 __all__ = [
     "BASELINE_MODEL_NAMES",
+    "DEFAULT_CV_SCORING",
     "LEAKAGE_COLUMNS",
+    "N_CV_SPLITS",
     "TARGET_COLUMN",
     "FEATURE_NAMES_V1",
     "FEATURE_SET_VERSION",
@@ -37,6 +47,8 @@ __all__ = [
     "build_baseline_pipelines",
     "build_model_pipeline",
     "build_preprocessor",
+    "cross_validate_baseline_models",
+    "cross_validate_pipeline",
     "fit_baseline_models",
     "fit_preprocessor",
     "get_baseline_classifiers",
@@ -45,8 +57,10 @@ __all__ = [
     "get_features_and_target",
     "load_raw_student_mat",
     "load_split_for_training",
+    "make_stratified_kfold",
     "prepare_feature_matrix",
     "prepare_modeling_frame",
     "run_eda",
     "stratified_train_test_split",
+    "summarize_cv_scores",
 ]
