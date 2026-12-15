@@ -79,3 +79,15 @@ class PredictResponse(BaseModel):
     probability: float
     threshold: float
     feature_set_version: str = FEATURE_SET_VERSION
+
+
+class HealthResponse(BaseModel):
+    status: str
+    model_loaded: bool
+    model_source: str | None = None
+    model_uri: str | None = None
+    registered_model: str | None = None
+    alias: str | None = None
+    version: str | None = None
+    feature_set_version: str = FEATURE_SET_VERSION
+    default_threshold: float = 0.5

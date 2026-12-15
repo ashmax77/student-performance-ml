@@ -15,7 +15,8 @@ for path in (str(PROJECT_ROOT), str(SRC_DIR)):
     if path not in sys.path:
         sys.path.insert(0, path)
 
-from api.schemas import PredictResponse, StudentFeatureRequest  # noqa: E402
+from api.schemas import HealthResponse, PredictResponse, StudentFeatureRequest  # noqa: E402
+from student_risk.features import FEATURE_SET_VERSION  # noqa: E402
 from student_risk.serving import (  # noqa: E402
     DEFAULT_JOBLIB_PATH,
     DEFAULT_MODEL_URI,
@@ -71,6 +72,36 @@ def get_loaded_model() -> LoadedModel:
     if model is None:
         raise RuntimeError("Model is not loaded. Is the application lifespan running?")
     return model
+
+
+@app.get("/health", response_model=HealthResponse)
+def health() -> HealthResponse:
+    """Liveness plus loaded model provenance (source, URI, registry alias/version)."""
+    model = getattr(app.state, "model", None)
+    if model is None:
+        return HealthResponse(
+            status="degraded",
+            model_loaded=False,
+            feature_set_version=FEATURE_SET_VERSION,
+            default_threshold=DEFAULT_PREDICT_THRESHOLD,
+        )
+    return HealthResponse(
+        status="ok",
+        model_loaded=True,
+        model_source=model.source,
+        model_uri=model.model_uri,
+        registered_model=model.registered_model_name,
+        alias=model.alias,
+        version=model.version,
+        feature_set_version=FEATURE_SET_VERSION,
+        default_threshold=DEFAULT_PREDICT_THRESHOLD,
+    )
+
+
+@app.get("/meta", response_model=HealthResponse)
+def meta() -> HealthResponse:
+    """Alias of ``/health`` for clients that expect a dedicated meta route."""
+    return health()
 
 
 @app.post("/predict", response_model=PredictResponse)
