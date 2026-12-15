@@ -123,6 +123,23 @@ python scripts/run_mlflow_train.py
 mlflow ui --backend-store-uri mlruns
 ```
 
+### Phase 7 — FastAPI model serving (implemented)
+
+Branch: `feat/fastapi-serving`
+
+| Node | Implementation |
+| --- | --- |
+| **Load champion** | [`src/student_risk/serving.py`](src/student_risk/serving.py) + [`api/main.py`](api/main.py) — prefer `models:/student_risk_model@champion`, fall back to `models/student_risk_pipeline.joblib` |
+| **Predict API** | `POST /predict` — v1 base features (no `G1`/`G2`/`G3`), server-side engineering, returns class + probability; optional `threshold` (e.g. **0.45**) |
+| **Health / meta** | `GET /health` and `GET /meta` — loaded status, source, URI, registry alias/version |
+
+```bash
+uvicorn api.main:app --reload
+# GET  http://127.0.0.1:8000/health
+# POST http://127.0.0.1:8000/predict
+# docs http://127.0.0.1:8000/docs
+```
+
 ### Phase 0 baseline (documented — to beat)
 
 Fixed stratified 80/20 split; features exclude `G1`, `G2`, and `G3`:
@@ -174,7 +191,7 @@ flowchart LR
 | Explainable AI | SHAP (TreeExplainer), permutation importance | Phase 5 (done) |
 | Model evaluation | Precision, recall, F1, PR-AUC, ROC-AUC + threshold analysis + final holdout | Phase 5 (done) |
 | Experiment tracking | Official MLflow (local `mlruns/` + Model Registry alias) | Phase 6 (done) |
-| Model serving | FastAPI | Planned |
+| Model serving | FastAPI (`/predict`, `/health`) + champion load | Phase 7 (done) |
 | Frontend | Next.js student risk dashboard | Planned |
 | Deployment | Docker, GitHub Actions | Planned |
 
@@ -209,14 +226,15 @@ ML01-intern/
 ├── data/                      # Dataset files (raw CSV excluded from Git)
 ├── notebooks/                 # Phase 0 EDA and baseline training
 ├── scripts/                   # CLIs: EDA, baseline CV, tuning, final holdout, thresholds, XAI
-├── src/student_risk/          # data → … → tuning → explain (Phases 1–5)
+├── src/student_risk/          # data → … → tracking → serving (Phases 1–7)
 ├── configs/                   # Committed best-params YAML from hyperparameter search
-├── api/                       # Planned: FastAPI inference service
+├── api/                       # FastAPI inference service (Phase 7)
 ├── frontend/                  # Planned: Next.js risk dashboard
 ├── experiments/               # Local Optuna / run artifacts (gitignored contents)
 ├── reports/                   # Metrics CSVs + figures/ (EDA + SHAP/permutation)
 ├── docs/                      # Planned: model card and design notes
 ├── models/                    # Saved model artifacts (gitignored)
+├── mlruns/                    # Local MLflow file store (gitignored contents)
 ├── tests/                     # Unit + workflow smoke tests
 ├── .github/workflows/         # Planned: CI
 ├── docker/                    # Planned: container assets
@@ -227,9 +245,9 @@ ML01-intern/
 
 ## Tech stack
 
-**In use (Phases 0–5):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, imbalanced-learn, XGBoost, LightGBM, Optuna, scikit-optimize, PyYAML, SHAP, Joblib, Jupyter.
+**In use (Phases 0–7):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, imbalanced-learn, XGBoost, LightGBM, Optuna, scikit-optimize, PyYAML, SHAP, MLflow, FastAPI, Uvicorn, Joblib, Jupyter.
 
-**Planned:** FastAPI, Next.js, Docker, GitHub Actions.
+**Planned:** Next.js, Docker, GitHub Actions.
 
 ## Setup
 
@@ -306,6 +324,12 @@ Run Phase 6 MLflow tracking + registry (writes under local `mlruns/`):
 python scripts/run_mlflow_train.py
 python scripts/run_mlflow_train.py --no-register
 mlflow ui --backend-store-uri mlruns
+```
+
+Run Phase 7 FastAPI serving (joblib fallback by default if no local registry):
+
+```bash
+uvicorn api.main:app --reload
 ```
 
 Run automated checks:
