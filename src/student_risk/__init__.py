@@ -42,6 +42,14 @@ from .models import (
 )
 from .preprocess import build_preprocessor, fit_preprocessor, get_feature_column_groups
 from .split import RANDOM_STATE, TEST_SIZE, TrainTestSplit, stratified_train_test_split
+from .tuning import (
+    TUNER_NAMES,
+    TuneResult,
+    compare_tuners,
+    get_bayes_search_spaces,
+    get_param_grid,
+    tune,
+)
 
 __all__ = [
     "ADVANCED_MODEL_NAMES",
@@ -81,8 +89,14 @@ __all__ = [
     "make_stratified_kfold",
     "prepare_feature_matrix",
     "prepare_modeling_frame",
+    "TUNER_NAMES",
+    "TuneResult",
+    "compare_tuners",
+    "get_bayes_search_spaces",
+    "get_param_grid",
     "run_baseline_experiment",
     "run_eda",
     "stratified_train_test_split",
     "summarize_cv_scores",
+    "tune",
 ]
