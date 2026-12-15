@@ -35,7 +35,7 @@ PipelineLike = Pipeline | ImbPipeline
 def compute_scale_pos_weight(target: pd.Series) -> float:
     n_pos = int((target == 1).sum())
     n_neg = int((target == 0).sum())
-    if n_pos <= 0:
+    if n_pos <= 0 or n_neg <= 0:
         return 1.0
     return float(n_neg) / float(n_pos)
 

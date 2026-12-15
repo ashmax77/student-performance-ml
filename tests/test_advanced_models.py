@@ -9,6 +9,8 @@ SRC_DIR = PROJECT_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
 
+import pandas as pd
+
 from student_risk.data import LEAKAGE_COLUMNS
 from student_risk.models import (
     ADVANCED_MODEL_NAMES,
@@ -44,6 +46,11 @@ class AdvancedModelTests(unittest.TestCase):
         self.assertEqual(classifiers["xgboost"].scale_pos_weight, scale)
         self.assertTrue(classifiers["lightgbm"].is_unbalance)
         self.assertEqual(classifiers["random_forest"].class_weight, "balanced")
+
+    def test_scale_pos_weight_guards_single_class_targets(self):
+        self.assertEqual(compute_scale_pos_weight(pd.Series([1, 1, 1])), 1.0)
+        self.assertEqual(compute_scale_pos_weight(pd.Series([0, 0, 0])), 1.0)
+        self.assertEqual(compute_scale_pos_weight(pd.Series([0, 0, 1])), 2.0)
 
     def test_features_remain_leak_safe(self):
         self.assertTrue(set(LEAKAGE_COLUMNS).isdisjoint(self.split.X_train.columns))
