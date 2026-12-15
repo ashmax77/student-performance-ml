@@ -126,8 +126,11 @@ def _ensure_skopt_gp_accepts_modern_sklearn() -> None:
     if _SKOPT_GP_PATCHED:
         return
 
+    import skopt.optimizer.optimizer as skopt_optimizer
     import skopt.utils as skopt_utils
 
+    # Optimizer does ``from skopt.utils import cook_estimator``, so patching
+    # utils alone leaves the bound name in optimizer.py unchanged.
     original = skopt_utils.cook_estimator
 
     def cook_estimator(base_estimator, space=None, **kwargs):
@@ -142,6 +145,7 @@ def _ensure_skopt_gp_accepts_modern_sklearn() -> None:
         return estimator
 
     skopt_utils.cook_estimator = cook_estimator
+    skopt_optimizer.cook_estimator = cook_estimator
     _SKOPT_GP_PATCHED = True
 
 

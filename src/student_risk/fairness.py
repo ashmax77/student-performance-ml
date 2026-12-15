@@ -86,6 +86,26 @@ def slice_metrics_table(
     return pd.DataFrame(rows)
 
 
+def _validate_binary_proba_inputs(
+    y_true: pd.Series | np.ndarray,
+    y_proba: np.ndarray,
+) -> tuple[np.ndarray, np.ndarray]:
+    """Ensure labels/probabilities align and probabilities lie in ``[0, 1]``."""
+    labels = np.asarray(y_true)
+    proba = np.asarray(y_proba, dtype=float)
+    if labels.shape[0] != proba.shape[0]:
+        raise ValueError(
+            f"y_true and y_proba length mismatch: {labels.shape[0]} vs {proba.shape[0]}"
+        )
+    if proba.ndim != 1:
+        raise ValueError(f"y_proba must be 1-d, got shape {proba.shape}")
+    if np.any(~np.isfinite(proba)):
+        raise ValueError("y_proba contains non-finite values")
+    if np.any(proba < 0.0) or np.any(proba > 1.0):
+        raise ValueError("y_proba values must be probabilities in [0, 1]")
+    return labels, proba
+
+
 def calibration_reliability_table(
     y_true: pd.Series,
     y_proba: np.ndarray,
@@ -93,9 +113,10 @@ def calibration_reliability_table(
     n_bins: int = 10,
 ) -> tuple[pd.DataFrame, float]:
     """Binned reliability table + Brier score."""
+    labels, proba = _validate_binary_proba_inputs(y_true, y_proba)
     frac_pos, mean_pred = calibration_curve(
-        y_true,
-        y_proba,
+        labels,
+        proba,
         n_bins=n_bins,
         strategy="quantile",
     )
@@ -107,7 +128,7 @@ def calibration_reliability_table(
             "abs_gap": np.abs(mean_pred - frac_pos),
         }
     )
-    brier = float(brier_score_loss(y_true, y_proba))
+    brier = float(brier_score_loss(labels, proba))
     return table, brier
 
 
@@ -124,8 +145,9 @@ def plot_calibration_figure(
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
+    labels, proba = _validate_binary_proba_inputs(y_true, y_proba)
     frac_pos, mean_pred = calibration_curve(
-        y_true, y_proba, n_bins=n_bins, strategy="quantile"
+        labels, proba, n_bins=n_bins, strategy="quantile"
     )
     fig, ax = plt.subplots(figsize=(5.5, 5))
     ax.plot([0, 1], [0, 1], linestyle="--", color="#9aa5b1", label="Perfect")

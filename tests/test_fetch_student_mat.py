@@ -38,6 +38,14 @@ class FetchStudentMatTests(unittest.TestCase):
         with self.assertRaises(FileNotFoundError):
             extract_student_mat_csv(buf.getvalue())
 
+    def test_corrupt_inner_zip_raises_value_error(self):
+        buf = io.BytesIO()
+        with zipfile.ZipFile(buf, "w") as outer:
+            outer.writestr(INNER_ZIP_NAME, b"not-a-zip")
+        with self.assertRaises(ValueError) as ctx:
+            extract_student_mat_csv(buf.getvalue())
+        self.assertIn(INNER_ZIP_NAME, str(ctx.exception))
+
 
 if __name__ == "__main__":
     unittest.main()

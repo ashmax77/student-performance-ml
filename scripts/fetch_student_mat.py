@@ -23,20 +23,28 @@ CSV_NAME = "student-mat.csv"
 
 def extract_student_mat_csv(outer_zip_bytes: bytes) -> bytes:
     """Unwrap UCI outer zip → inner student.zip → student-mat.csv bytes."""
-    with zipfile.ZipFile(io.BytesIO(outer_zip_bytes)) as outer:
-        names = outer.namelist()
-        if INNER_ZIP_NAME not in names:
-            raise FileNotFoundError(
-                f"Expected inner archive {INNER_ZIP_NAME!r} in UCI zip; found {names}"
-            )
-        inner_bytes = outer.read(INNER_ZIP_NAME)
+    try:
+        with zipfile.ZipFile(io.BytesIO(outer_zip_bytes)) as outer:
+            names = outer.namelist()
+            if INNER_ZIP_NAME not in names:
+                raise FileNotFoundError(
+                    f"Expected inner archive {INNER_ZIP_NAME!r} in UCI zip; found {names}"
+                )
+            inner_bytes = outer.read(INNER_ZIP_NAME)
+    except zipfile.BadZipFile as exc:
+        raise ValueError("UCI download is not a valid zip archive") from exc
 
-    with zipfile.ZipFile(io.BytesIO(inner_bytes)) as inner:
-        if CSV_NAME not in inner.namelist():
-            raise FileNotFoundError(
-                f"Expected {CSV_NAME!r} in {INNER_ZIP_NAME}; found {inner.namelist()}"
-            )
-        return inner.read(CSV_NAME)
+    try:
+        with zipfile.ZipFile(io.BytesIO(inner_bytes)) as inner:
+            if CSV_NAME not in inner.namelist():
+                raise FileNotFoundError(
+                    f"Expected {CSV_NAME!r} in {INNER_ZIP_NAME}; found {inner.namelist()}"
+                )
+            return inner.read(CSV_NAME)
+    except zipfile.BadZipFile as exc:
+        raise ValueError(
+            f"Inner archive {INNER_ZIP_NAME!r} from UCI zip is corrupted or invalid"
+        ) from exc
 
 
 def fetch_student_mat(

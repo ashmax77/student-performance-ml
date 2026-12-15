@@ -7,7 +7,17 @@ from pathlib import Path
 
 import numpy as np
 
-PROJECT_ROOT = Path(__file__).resolve().parents[1]
+# Resolve repo root by locating a known marker so depth changes don't break imports.
+_HERE = Path(__file__).resolve()
+PROJECT_ROOT = next(
+    (
+        candidate
+        for candidate in (_HERE.parents[i] for i in range(1, min(5, len(_HERE.parents))))
+        if (candidate / "src" / "student_risk").is_dir()
+        and (candidate / "requirements.txt").is_file()
+    ),
+    _HERE.parents[1],
+)
 SRC_DIR = PROJECT_ROOT / "src"
 if str(SRC_DIR) not in sys.path:
     sys.path.insert(0, str(SRC_DIR))
@@ -56,9 +66,19 @@ class FairnessCalibrationTests(unittest.TestCase):
             )
             self.assertTrue(path.exists())
 
+    def test_calibration_rejects_out_of_range_proba(self):
+        y = self.split.y_test.iloc[:10]
+        with self.assertRaises(ValueError):
+            calibration_reliability_table(y, np.linspace(-0.1, 1.1, num=10))
+
+    def test_calibration_rejects_length_mismatch(self):
+        y = self.split.y_test.iloc[:10]
+        with self.assertRaises(ValueError):
+            calibration_reliability_table(y, np.linspace(0.1, 0.9, num=5))
+
     def test_evaluate_from_champion_yaml(self):
         if not DEFAULT_BEST_PARAMS_PATH.exists():
-            self.skipTest("champion YAML missing")
+            self.skipTest(f"champion YAML missing: {DEFAULT_BEST_PARAMS_PATH}")
         result = evaluate_fairness_and_calibration_from_yaml(
             DEFAULT_BEST_PARAMS_PATH,
             self.split,
