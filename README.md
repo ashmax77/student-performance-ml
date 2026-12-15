@@ -41,7 +41,9 @@ Attributes cover demographic, family, educational, social, attendance, and study
 
 > **Leakage control:** `G1` and `G2` (period grades) strongly correlate with `G3`. The primary early-risk experiment excludes `G1`, `G2`, and `G3` from model inputs so the task stays realistic for early warning.
 
-## Current status — Phase 0 (implemented)
+## Current status
+
+### Phase 0 — notebook baseline (implemented)
 
 End-to-end notebook workflow in [`notebooks/book.ipynb`](notebooks/book.ipynb):
 
@@ -50,7 +52,21 @@ End-to-end notebook workflow in [`notebooks/book.ipynb`](notebooks/book.ipynb):
 - Train Logistic Regression and Random Forest via scikit-learn pipelines
 - Compare metrics and save the selected pipeline with Joblib
 
-Automated checks live in [`tests/test_workflow.py`](tests/test_workflow.py).
+### Phase 1 — data load and EDA (implemented)
+
+- Leak-safe helpers in [`src/student_risk/data.py`](src/student_risk/data.py) (`prepare_modeling_frame`, `get_features_and_target`)
+- Reproducible EDA via [`scripts/run_eda.py`](scripts/run_eda.py) → figures in [`reports/figures/`](reports/figures/)
+- Tests in [`tests/test_data.py`](tests/test_data.py) and [`tests/test_workflow.py`](tests/test_workflow.py)
+
+### Phase 2 — Train/Test Split → Preprocessing → FeatureEngineering (implemented)
+
+Branch: `feat/preprocess-and-features`
+
+| Node | Implementation |
+| --- | --- |
+| **Train/Test Split** | [`src/student_risk/split.py`](src/student_risk/split.py) — stratified 80/20, `random_state=42` |
+| **Preprocessing** | [`src/student_risk/preprocess.py`](src/student_risk/preprocess.py) — `build_preprocessor()` (impute, scale, one-hot); **fit on train only** |
+| **FeatureEngineering** | [`src/student_risk/features.py`](src/student_risk/features.py) — prediction-time ratios/bins (**no grades**); versioned list `FEATURE_SET_VERSION = "v1"` / `FEATURE_NAMES_V1` |
 
 ### Phase 0 baseline (documented — to beat)
 
@@ -91,9 +107,10 @@ flowchart LR
 
 | Component | Proposed implementation | Status |
 | --- | --- | --- |
-| Data analysis | EDA, missing values, correlations, outlier analysis | Phase 0 (notebook) |
-| Preprocessing | Scikit-learn `Pipeline`, `ColumnTransformer` | Phase 0 (basic) |
-| Feature engineering | Academic and behavioural features available at prediction time | Planned |
+| Data analysis | EDA, missing values, correlations, outlier analysis | Phase 1 (script + figures) |
+| Train / test split | Stratified holdout (`random_state=42`) | Phase 2 (done) |
+| Preprocessing | Scikit-learn `Pipeline`, `ColumnTransformer` (impute, scale, one-hot; fit on train only) | Phase 2 (done) |
+| Feature engineering | Academic and behavioural features available at prediction time (no grades); versioned feature list `v1` | Phase 2 (done) |
 | Baseline models | Dummy Classifier, Logistic Regression | Partial (LR done) |
 | Advanced models | Random Forest, XGBoost, LightGBM | Partial (RF done) |
 | Class imbalance | Class weighting, SMOTE where appropriate | Planned |
@@ -123,22 +140,21 @@ As later phases land, this repo should show:
 ML01-intern/
 ├── data/                      # Dataset files (raw CSV excluded from Git)
 ├── notebooks/                 # Phase 0 EDA and baseline training
-├── src/student_risk/          # Planned: data, features, models, evaluate, explain
+├── scripts/                   # Reproducible CLI entry points (e.g. run_eda.py)
+├── src/student_risk/          # data, eda, split, preprocess, features (Phases 1–2); models later
 ├── api/                       # Planned: FastAPI inference service
 ├── frontend/                  # Planned: Next.js risk dashboard
 ├── experiments/               # Planned: Optuna / run artifacts (local)
-├── reports/figures/           # Planned: published plots for GitHub
+├── reports/figures/           # Published EDA plots
 ├── docs/                      # Planned: model card and design notes
 ├── models/                    # Saved model artifacts (gitignored)
-├── tests/                     # Workflow and future unit tests
+├── tests/                     # Data helpers + workflow smoke tests
 ├── .github/workflows/         # Planned: CI
 ├── docker/                    # Planned: container assets
 ├── .gitignore
 ├── README.md
 └── requirements.txt
 ```
-
-Folders marked *Planned* are scaffolded now; implementation comes in later phases.
 
 ## Tech stack
 
@@ -185,7 +201,13 @@ Launch Jupyter and open `notebooks/book.ipynb`:
 jupyter notebook
 ```
 
-Run automated workflow checks:
+Run EDA (writes figures under `reports/figures/`):
+
+```bash
+python scripts/run_eda.py
+```
+
+Run automated checks:
 
 ```bash
 python -m unittest discover -s tests -v
