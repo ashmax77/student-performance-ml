@@ -35,6 +35,7 @@ Research questions under investigation:
 - Primary file: `data/student-mat.csv` (Mathematics)
 - Records: 395 students
 - Original target: `G3` (final grade, 0–20)
+- License: This dataset is licensed under a [Creative Commons Attribution 4.0 International (CC BY 4.0)](https://creativecommons.org/licenses/by/4.0/) license.
 
 Attributes cover demographic, family, educational, social, attendance, and study-related factors.
 
