@@ -22,7 +22,8 @@ data/*.txt
 Thumbs.db
 
 # MLflow and local experiment artifacts (keep folder via .gitkeep).
-mlruns/
+mlruns/*
+!mlruns/.gitkeep
 mlartifacts/
 experiments/*
 !experiments/.gitkeep

@@ -16,8 +16,36 @@ from .split import RANDOM_STATE, TrainTestSplit
 DEFAULT_EXPERIMENT_NAME = "student_risk_final_holdout"
 DEFAULT_REGISTERED_MODEL_NAME = "student_risk_model"
 DEFAULT_MODEL_ALIAS = "champion"
-DEFAULT_TRACKING_URI = (PROJECT_ROOT / "mlruns").resolve().as_uri()
+DEFAULT_MLRUNS_DIR = PROJECT_ROOT / "mlruns"
+DEFAULT_TRACKING_URI = DEFAULT_MLRUNS_DIR.resolve().as_uri()
 DEFAULT_MODEL_ARTIFACT_PATH = "model"
+
+
+def normalize_tracking_uri(tracking_uri: str | Path | None = None) -> str:
+    """
+    Resolve a tracking URI for local file-store or remote backends.
+
+    Bare filesystem paths (common on Windows CLI) become ``file:///...`` URIs
+    so MLflow does not treat the drive letter as a scheme.
+    """
+    if tracking_uri is None:
+        return DEFAULT_TRACKING_URI
+    if isinstance(tracking_uri, Path):
+        return tracking_uri.expanduser().resolve().as_uri()
+    raw = str(tracking_uri).strip()
+    if not raw:
+        return DEFAULT_TRACKING_URI
+    lowered = raw.lower()
+    if "://" in raw or lowered.startswith("file:"):
+        return raw
+    return Path(raw).expanduser().resolve().as_uri()
+
+
+def ensure_local_mlruns(path: Path | None = None) -> Path:
+    """Create the local ``mlruns/`` directory used as the default file store."""
+    target = Path(path) if path is not None else DEFAULT_MLRUNS_DIR
+    target.mkdir(parents=True, exist_ok=True)
+    return target.resolve()
 
 
 def configure_tracking(
@@ -28,11 +56,16 @@ def configure_tracking(
     """Point MLflow at a tracking URI (default: local ``mlruns/``) and set experiment."""
     import mlflow
 
-    uri = (
-        Path(tracking_uri).resolve().as_uri()
-        if isinstance(tracking_uri, Path)
-        else (tracking_uri or DEFAULT_TRACKING_URI)
-    )
+    if tracking_uri is None:
+        ensure_local_mlruns()
+    elif isinstance(tracking_uri, Path):
+        ensure_local_mlruns(tracking_uri)
+    elif isinstance(tracking_uri, str):
+        raw = tracking_uri.strip()
+        if raw and "://" not in raw and not raw.lower().startswith("file:"):
+            ensure_local_mlruns(Path(raw))
+
+    uri = normalize_tracking_uri(tracking_uri)
     mlflow.set_tracking_uri(uri)
     mlflow.set_experiment(experiment_name)
     return uri
