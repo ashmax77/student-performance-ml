@@ -90,6 +90,19 @@ Branch: `feat/advanced-models-optuna`
 | **YAML persistence** | Best params → [`configs/`](configs/) (`best_params_<model>_<tuner>.yaml`); optional mirror under `experiments/` (gitignored) |
 | **Comparison CLI** | [`scripts/run_hyperparameter_search.py`](scripts/run_hyperparameter_search.py) — train-holdout-only tuner × model matrix; optional CSV + best YAML |
 
+### Phase 5 — final holdout, thresholds, explainability (implemented)
+
+Branch: `feat/explainability-shap`
+
+| Node | Implementation |
+| --- | --- |
+| **Final test evaluation** | [`src/student_risk/evaluate.py`](src/student_risk/evaluate.py) — load best-params YAML → refit on train → outer-test metrics vs Phase 0 RF F1 **0.511**; CLI [`scripts/run_final_holdout.py`](scripts/run_final_holdout.py) |
+| **Threshold analysis** | Train-selected operating threshold (F1 by default), scored once on test; CLI [`scripts/run_threshold_analysis.py`](scripts/run_threshold_analysis.py) |
+| **Explainability** | [`src/student_risk/explain.py`](src/student_risk/explain.py) — TreeExplainer mean \|SHAP\| + sklearn permutation importance; CLI [`scripts/run_explainability.py`](scripts/run_explainability.py) |
+| **Reports** | Metrics CSVs under [`reports/`](reports/); importance bar charts under [`reports/figures/`](reports/figures/) |
+
+Example (tuned RF + grid, default config): default-threshold holdout F1 **0.500** (vs 0.511); train-selected threshold **0.45** → test F1 **0.607**. Top drivers: prior failures / absences (SHAP) and `failures` / `study_goout_ratio` (permutation).
+
 ### Phase 0 baseline (documented — to beat)
 
 Fixed stratified 80/20 split; features exclude `G1`, `G2`, and `G3`:
@@ -138,8 +151,8 @@ flowchart LR
 | Class imbalance | Class weighting, SMOTE where appropriate (fold-train only) | Phase 3 (done) |
 | Validation | Stratified K-Fold with pipeline inside folds | Phase 3 (done) |
 | Hyperparameter tuning | Grid / Random / Halving / Bayes / Optuna + YAML best params | Phase 4 (done) |
-| Explainable AI | SHAP, permutation importance | Planned |
-| Model evaluation | Precision, recall, F1, PR-AUC, ROC-AUC | Phase 3 (CV + holdout tables; threshold analysis planned) |
+| Explainable AI | SHAP (TreeExplainer), permutation importance | Phase 5 (done) |
+| Model evaluation | Precision, recall, F1, PR-AUC, ROC-AUC + threshold analysis + final holdout | Phase 5 (done) |
 | Experiment tracking | MLflow | Planned |
 | Model serving | FastAPI | Planned |
 | Frontend | Next.js student risk dashboard | Planned |
@@ -147,14 +160,25 @@ flowchart LR
 
 ## Evidence to publish on GitHub
 
-As later phases land, this repo should show:
+Published so far:
 
-- Model comparison tables (vs the Phase 0 F1 **0.511** baseline)
-- Confusion matrices and learning curves
-- SHAP visualizations and permutation importance
-- Experiment logs (MLflow)
-- Reproducible training scripts under `src/`
-- A model card under `docs/`
+- Baseline / tuner / final-holdout / threshold comparison tables (vs Phase 0 F1 **0.511**)
+- SHAP and permutation-importance bar charts + CSVs
+- Reproducible CLIs under `scripts/` and library code under `src/student_risk/`
+
+Still planned: confusion matrices / learning curves, MLflow logs, model card under `docs/`.
+
+### Reports catalog
+
+| Artifact | Source |
+| --- | --- |
+| [`reports/figures/`](reports/figures/) EDA plots (`target_balance`, `missingness`, …) | `scripts/run_eda.py` |
+| `reports/baseline_*.csv` | `scripts/run_baseline_cv.py --save-csv` |
+| `reports/tuner_comparison.csv` | `scripts/run_hyperparameter_search.py --save-csv` |
+| `reports/final_holdout_metrics.csv` | `scripts/run_final_holdout.py --save-csv` |
+| `reports/threshold_curve_*.csv`, `threshold_selected.csv` | `scripts/run_threshold_analysis.py --save-csv` |
+| `reports/shap_importance_*.csv`, `permutation_importance_*.csv` | `scripts/run_explainability.py` |
+| `reports/figures/shap_importance_*.png`, `permutation_importance_*.png` | `scripts/run_explainability.py` |
 
 ## Project structure
 
@@ -162,13 +186,13 @@ As later phases land, this repo should show:
 ML01-intern/
 ├── data/                      # Dataset files (raw CSV excluded from Git)
 ├── notebooks/                 # Phase 0 EDA and baseline training
-├── scripts/                   # Reproducible CLI entry points (EDA, baseline CV, tuning)
-├── src/student_risk/          # data → features → models → evaluate → tuning (Phases 1–4)
+├── scripts/                   # CLIs: EDA, baseline CV, tuning, final holdout, thresholds, XAI
+├── src/student_risk/          # data → … → tuning → explain (Phases 1–5)
 ├── configs/                   # Committed best-params YAML from hyperparameter search
 ├── api/                       # Planned: FastAPI inference service
 ├── frontend/                  # Planned: Next.js risk dashboard
 ├── experiments/               # Local Optuna / run artifacts (gitignored contents)
-├── reports/figures/           # Published EDA plots
+├── reports/                   # Metrics CSVs + figures/ (EDA + SHAP/permutation)
 ├── docs/                      # Planned: model card and design notes
 ├── models/                    # Saved model artifacts (gitignored)
 ├── tests/                     # Unit + workflow smoke tests
@@ -181,9 +205,9 @@ ML01-intern/
 
 ## Tech stack
 
-**In use (Phases 0–4):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, imbalanced-learn, XGBoost, LightGBM, Optuna, scikit-optimize, PyYAML, Joblib, Jupyter.
+**In use (Phases 0–5):** Python, Pandas, NumPy, Matplotlib, Seaborn, Scikit-learn, imbalanced-learn, XGBoost, LightGBM, Optuna, scikit-optimize, PyYAML, SHAP, Joblib, Jupyter.
 
-**Planned:** SHAP, MLflow, FastAPI, Next.js, Docker, GitHub Actions.
+**Planned:** MLflow, FastAPI, Next.js, Docker, GitHub Actions.
 
 ## Setup
 
@@ -246,6 +270,14 @@ python scripts/run_hyperparameter_search.py --models xgboost,lightgbm --tuners o
 
 Defaults use a small search budget (`--n-iter` / `--n-trials` = 4). Winner YAML lands under `configs/`; optional CSV under `reports/tuner_comparison.csv`.
 
+Run Phase 5 final holdout, threshold analysis, and explainability (default config: `configs/best_params_random_forest_grid.yaml`):
+
+```bash
+python scripts/run_final_holdout.py --save-csv
+python scripts/run_threshold_analysis.py --save-csv
+python scripts/run_explainability.py
+```
+
 Run automated checks:
 
 ```bash
@@ -254,7 +286,7 @@ python -m unittest discover -s tests -v
 
 ## Limitations
 
-- Risk threshold is fixed at `G3 < 10` (a grade of exactly 10 is not at risk). Threshold tuning, calibration, and cost-sensitive evaluation may change operating decisions.
+- Risk label threshold is fixed at `G3 < 10` (a grade of exactly 10 is not at risk). Classification-probability threshold analysis is implemented; calibration and cost-sensitive evaluation may still change operating decisions.
 - The dataset is small and includes demographic, family, and socioeconomic proxy variables. Performance may vary across groups; a formal fairness audit and external validation are not yet included.
 - Phase 0 metrics are a documented baseline, not a production claim.
 
