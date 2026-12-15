@@ -4,7 +4,10 @@ import sys
 import unittest
 from pathlib import Path
 
+from sklearn.base import BaseEstimator, TransformerMixin, clone
 from sklearn.exceptions import NotFittedError
+from sklearn.linear_model import LogisticRegression
+from sklearn.pipeline import Pipeline
 
 PROJECT_ROOT = Path(__file__).resolve().parents[1]
 SRC_DIR = PROJECT_ROOT / "src"
@@ -18,8 +21,24 @@ from student_risk.evaluate import (
     make_stratified_kfold,
 )
 from student_risk.models import build_baseline_pipelines, load_split_for_training
-from student_risk.preprocess import get_feature_column_groups
+from student_risk.preprocess import build_preprocessor, get_feature_column_groups
 from student_risk.split import RANDOM_STATE
+
+
+class IndexRecordingPreprocessor(BaseEstimator, TransformerMixin):
+    fit_row_indices: list[frozenset[int]] = []
+
+    def __init__(self, delegate=None):
+        self.delegate = delegate
+
+    def fit(self, X, y=None):
+        IndexRecordingPreprocessor.fit_row_indices.append(frozenset(X.index.to_list()))
+        self.delegate_ = clone(self.delegate)
+        self.delegate_.fit(X, y)
+        return self
+
+    def transform(self, X):
+        return self.delegate_.transform(X)
 
 class StratifiedCVTests(unittest.TestCase):
     @classmethod
@@ -79,6 +98,43 @@ class StratifiedCVTests(unittest.TestCase):
         for metric in ("f1", "precision", "recall", "roc_auc", "pr_auc"):
             self.assertIn(metric, results.columns)
             self.assertTrue(results[metric].between(0.0, 1.0).all())
+
+    def test_cv_preprocessor_fit_never_sees_outer_test_rows(self):
+        outer_train_indices = frozenset(self.split.X_train.index.to_list())
+        outer_test_indices = frozenset(self.split.X_test.index.to_list())
+        self.assertTrue(outer_train_indices.isdisjoint(outer_test_indices))
+
+        IndexRecordingPreprocessor.fit_row_indices = []
+        spy = IndexRecordingPreprocessor(delegate=build_preprocessor(self.split.X_train))
+        pipeline = Pipeline(
+            steps=[
+                ("preprocessor", spy),
+                (
+                    "classifier",
+                    LogisticRegression(
+                        max_iter=2000,
+                        random_state=RANDOM_STATE,
+                        class_weight="balanced",
+                    ),
+                ),
+            ]
+        )
+
+        cross_validate_pipeline(
+            pipeline,
+            self.split.X_train,
+            self.split.y_train,
+            cv=make_stratified_kfold(n_splits=3),
+        )
+
+        recorded = IndexRecordingPreprocessor.fit_row_indices
+        self.assertGreater(len(recorded), 0)
+        for fit_indices in recorded:
+            self.assertTrue(fit_indices.issubset(outer_train_indices))
+            self.assertTrue(fit_indices.isdisjoint(outer_test_indices))
+
+        default_cv = cross_validate_baseline_models(n_splits=3)
+        self.assertFalse(default_cv.empty)
 
 if __name__ == "__main__":
     unittest.main()

@@ -68,6 +68,17 @@ Branch: `feat/preprocess-and-features`
 | **Preprocessing** | [`src/student_risk/preprocess.py`](src/student_risk/preprocess.py) — `build_preprocessor()` (impute, scale, one-hot); **fit on train only** |
 | **FeatureEngineering** | [`src/student_risk/features.py`](src/student_risk/features.py) — prediction-time ratios/bins (**no grades**); versioned list `FEATURE_SET_VERSION = "v1"` / `FEATURE_NAMES_V1` |
 
+### Phase 3 — ModelTrainingAndCV + imbalance (implemented)
+
+Branch: `feat/baseline-and-cv-training`
+
+| Node | Implementation |
+| --- | --- |
+| **Baseline models** | [`src/student_risk/models.py`](src/student_risk/models.py) — Dummy, Logistic Regression, Random Forest through engineered features → split → preprocessor |
+| **Validation** | [`src/student_risk/evaluate.py`](src/student_risk/evaluate.py) — stratified K-Fold; full pipeline cloned per fold so preprocess/SMOTE fit on fold-train only (never outer test) |
+| **Class imbalance** | Default `class_weight="balanced"`; optional fold-local SMOTE via `imblearn` pipeline (`use_smote=True`) |
+| **Comparison** | [`scripts/run_baseline_cv.py`](scripts/run_baseline_cv.py) — CV + holdout tables vs Phase 0 RF F1 **0.511**; CSVs under [`reports/`](reports/) |
+
 ### Phase 0 baseline (documented — to beat)
 
 Fixed stratified 80/20 split; features exclude `G1`, `G2`, and `G3`:
@@ -111,13 +122,13 @@ flowchart LR
 | Train / test split | Stratified holdout (`random_state=42`) | Phase 2 (done) |
 | Preprocessing | Scikit-learn `Pipeline`, `ColumnTransformer` (impute, scale, one-hot; fit on train only) | Phase 2 (done) |
 | Feature engineering | Academic and behavioural features available at prediction time (no grades); versioned feature list `v1` | Phase 2 (done) |
-| Baseline models | Dummy Classifier, Logistic Regression, Random Forest | Phase 3 (in progress) |
+| Baseline models | Dummy Classifier, Logistic Regression, Random Forest | Phase 3 (done) |
 | Advanced models | Random Forest, XGBoost, LightGBM | Partial (RF done; XGB/LGBM planned) |
-| Class imbalance | Class weighting, SMOTE where appropriate (fold-train only) | Phase 3 (in progress) |
-| Validation | Stratified K-Fold with pipeline inside folds | Phase 3 (in progress) |
+| Class imbalance | Class weighting, SMOTE where appropriate (fold-train only) | Phase 3 (done) |
+| Validation | Stratified K-Fold with pipeline inside folds | Phase 3 (done) |
 | Hyperparameter tuning | Optuna | Planned |
 | Explainable AI | SHAP, permutation importance | Planned |
-| Model evaluation | Precision, recall, F1, PR-AUC, ROC-AUC | Partial |
+| Model evaluation | Precision, recall, F1, PR-AUC, ROC-AUC | Phase 3 (CV + holdout tables; threshold analysis planned) |
 | Experiment tracking | MLflow | Planned |
 | Model serving | FastAPI | Planned |
 | Frontend | Next.js student risk dashboard | Planned |
@@ -141,7 +152,7 @@ ML01-intern/
 ├── data/                      # Dataset files (raw CSV excluded from Git)
 ├── notebooks/                 # Phase 0 EDA and baseline training
 ├── scripts/                   # Reproducible CLI entry points (e.g. run_eda.py)
-├── src/student_risk/          # data, eda, split, preprocess, features (Phases 1–2); models later
+├── src/student_risk/          # data → features → models/evaluate (Phases 1–3); Optuna/XAI later
 ├── api/                       # Planned: FastAPI inference service
 ├── frontend/                  # Planned: Next.js risk dashboard
 ├── experiments/               # Planned: Optuna / run artifacts (local)
