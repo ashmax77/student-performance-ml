@@ -164,3 +164,118 @@ def run_and_log_final_holdout_from_yaml(
         extra_tags={"config_path": str(path)},
     )
     return run_id, row
+
+
+def _existing_paths(paths: list[Path | str | None]) -> list[Path]:
+    found: list[Path] = []
+    for raw in paths:
+        if raw is None:
+            continue
+        path = Path(raw)
+        if path.exists() and path.is_file():
+            found.append(path)
+    return found
+
+
+def default_report_artifact_paths(
+    model_name: str,
+    tuner: str,
+    *,
+    project_root: Path | None = None,
+) -> list[Path]:
+    """Key report CSVs/figures to attach when present on disk."""
+    root = project_root or PROJECT_ROOT
+    label = f"{model_name}_{tuner}" if tuner else model_name
+    candidates = [
+        root / "configs" / f"best_params_{label}.yaml",
+        root / "reports" / "final_holdout_metrics.csv",
+        root / "reports" / "threshold_selected.csv",
+        root / "reports" / f"shap_importance_{label}.csv",
+        root / "reports" / f"permutation_importance_{label}.csv",
+        root / "reports" / "figures" / f"confusion_matrix_{label}.png",
+        root / "reports" / "figures" / f"learning_curve_{label}.png",
+        root / "reports" / "figures" / f"threshold_fp_tradeoff_{label}.png",
+        root / "reports" / "figures" / f"shap_importance_{label}.png",
+        root / "reports" / "figures" / f"permutation_importance_{label}.png",
+    ]
+    return _existing_paths(candidates)
+
+
+def log_run_artifacts(
+    run_id: str,
+    *,
+    pipeline: Any | None = None,
+    config_path: Path | str | None = None,
+    artifact_paths: list[Path | str] | None = None,
+    model_artifact_path: str = "model",
+    tracking_uri: str | Path | None = None,
+    experiment_name: str = DEFAULT_EXPERIMENT_NAME,
+) -> dict[str, str]:
+    """
+    Attach artifacts to an existing MLflow run.
+
+    Logs optional sklearn pipeline (MLflow model dir), best-params YAML, and
+    any report files under ``artifact_paths``.
+    """
+    import mlflow
+    import mlflow.sklearn
+
+    configure_tracking(tracking_uri, experiment_name=experiment_name)
+    logged: dict[str, str] = {}
+
+    with mlflow.start_run(run_id=run_id):
+        if config_path is not None:
+            cfg = Path(config_path)
+            if cfg.exists():
+                mlflow.log_artifact(str(cfg), artifact_path="config")
+                logged["config"] = str(cfg)
+
+        for path in _existing_paths(list(artifact_paths or [])):
+            subdir = "figures" if path.suffix.lower() == ".png" else "reports"
+            if path.parent.name == "configs" or path.suffix.lower() in {".yaml", ".yml"}:
+                subdir = "config"
+            mlflow.log_artifact(str(path), artifact_path=subdir)
+            logged[path.name] = str(path)
+
+        if pipeline is not None:
+            mlflow.sklearn.log_model(pipeline, artifact_path=model_artifact_path)
+            logged["model"] = model_artifact_path
+
+    return logged
+
+
+def log_artifacts_for_final_holdout(
+    run_id: str,
+    model_name: str,
+    best_params: dict[str, Any],
+    *,
+    tuner: str = "",
+    config_path: Path | str | None = None,
+    split: TrainTestSplit | None = None,
+    random_state: int = RANDOM_STATE,
+    tracking_uri: str | Path | None = None,
+    experiment_name: str = DEFAULT_EXPERIMENT_NAME,
+    include_pipeline: bool = True,
+) -> dict[str, str]:
+    """Fit the tuned pipeline (optional) and log model + key report artifacts."""
+    from .evaluate import fit_tuned_advanced_pipeline
+
+    pipeline = None
+    if include_pipeline:
+        pipeline = fit_tuned_advanced_pipeline(
+            model_name,
+            best_params,
+            split,
+            random_state=random_state,
+        )
+
+    cfg = Path(config_path) if config_path is not None else DEFAULT_BEST_PARAMS_PATH
+    artifacts = default_report_artifact_paths(model_name, tuner)
+    return log_run_artifacts(
+        run_id,
+        pipeline=pipeline,
+        config_path=cfg,
+        artifact_paths=artifacts,
+        tracking_uri=tracking_uri,
+        experiment_name=experiment_name,
+    )
