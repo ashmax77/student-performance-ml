@@ -125,11 +125,19 @@ Illustrative diagnostics on the champion RF @ threshold **0.36** — **not** a f
 | Reliability bins + Brier | [`reports/calibration_reliability.csv`](reports/calibration_reliability.csv) |
 | Calibration curve | [`reports/figures/calibration_curve_champion.png`](reports/figures/calibration_curve_champion.png) |
 
-Outer-test Brier ≈ **0.196**. Slice F1 can vary on this small holdout (e.g. by `address`); treat gaps as prompts for caution, not policy claims.
+Outer-test Brier ≈ **0.196**. Every slice now carries 95% bootstrap intervals (1,000 resamples) for F1 and PR-AUC, plus a `stable` flag: a slice with fewer than 30 students or fewer than 10 at-risk students is marked **unstable**. Unstable slices at 0.36: `sex=M` (9 at-risk), `address=R` (n=20), `school=MS` (n=10). Treat their metrics as anecdotes, not findings.
+
+With only 79 test students the uncertainty is large: overall F1 **0.62 (95% CI 0.48–0.74)** and PR-AUC **0.60 (0.43–0.80)**. The CI for F1 contains the Phase 0 baseline (0.511), so the improvement over it is suggestive, not proven.
+
+![F1 by slice with 95% bootstrap intervals](reports/figures/fairness_slice_f1_ci.png)
 
 ```bash
-python scripts/run_fairness_calibration.py --save-csv --save-figures
+python scripts/run_fairness_calibration.py --save-csv --save-figures   # add --n-boot N to change resamples
 ```
+
+### API response safeguards
+
+Every `/predict` response also carries `model_version`, `requires_human_review` (always `true`) and a `limitations` string, and the UI shows them next to the score. Categorical inputs are validated against the training data's allowed values, and the default threshold comes from the champion YAML (`operating_threshold`).
 
 ---
 

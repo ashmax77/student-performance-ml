@@ -39,6 +39,10 @@ Tuned RF + grid (default threshold 0.5): holdout F1 **≈ 0.500**.
 
 OOF train-selected threshold **0.36** (5-fold OOF, ≥70% catch target): test F1 **≈ 0.622** (recall **0.885**, precision **0.479**).
 
+Uncertainty (95% bootstrap, 1,000 resamples, outer test n=79): F1 **0.48–0.74**,
+PR-AUC **0.43–0.80**. The F1 interval contains the Phase 0 baseline (0.511), so
+the gain over it is not statistically established.
+
 Bake-off vs tuned XGBoost (same protocol): XGB selected-threshold test F1
 **0.500** — RF remains champion. LightGBM was skipped on Windows due to a
 native crash during tuning.
@@ -51,6 +55,8 @@ treated as production performance.
 - Features include demographic and socioeconomic proxies. Slice metrics by
   `sex` / `address` / `school` are reported under `reports/fairness_slices.csv`
   for transparency; this is **not** a formal fairness audit or mitigation.
+  Slices carry bootstrap intervals and a `stable` flag; slices with n < 30 or
+  fewer than 10 at-risk students (`sex=M`, `address=R`, `school=MS`) are unstable.
 - Calibration on the outer test set is summarized in
   `reports/calibration_reliability.csv` (Brier ≈ 0.196).
 - Predictions can be wrong; false positives/negatives both carry cost.
@@ -65,6 +71,8 @@ treated as production performance.
 
 ## Serving
 
-- FastAPI: `GET /health`, `POST /predict`
+- FastAPI: `GET /health`, `POST /predict` (response includes `model_version`,
+  `requires_human_review` = true, and a `limitations` string; the saved operating
+  threshold is the default cut-off)
 - UI: Next.js Early Signal dashboard
 - Containers: `docker compose up --build` (mount local `models/`)

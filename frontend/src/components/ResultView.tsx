@@ -19,7 +19,8 @@ export function ResultView({ prediction, health, healthError = null }: ResultVie
           <div className={`result-banner ${prediction.at_risk ? "at-risk" : "clear"}`}>
             <h3>{prediction.at_risk ? "At risk" : "Not at risk"}</h3>
             <p>
-              Class {prediction.predicted_class} · feature set {prediction.feature_set_version}
+              Class {prediction.predicted_class} · feature set {prediction.feature_set_version} ·{" "}
+              model {prediction.model_version}
             </p>
           </div>
           <dl className="metric-row">
@@ -32,6 +33,18 @@ export function ResultView({ prediction, health, healthError = null }: ResultVie
               <dd>{prediction.threshold.toFixed(2)}</dd>
             </div>
           </dl>
+          <ul className="meta-list">
+            <li>
+              <strong>Human review:</strong>{" "}
+              {prediction.requires_human_review ? "Required (decision support only)" : "Optional"}
+            </li>
+            <li>
+              <strong>Model version:</strong> {prediction.model_version}
+            </li>
+            <li>
+              <strong>Limitations:</strong> {prediction.limitations}
+            </li>
+          </ul>
         </>
       )}
 

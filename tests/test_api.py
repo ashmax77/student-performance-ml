@@ -68,6 +68,11 @@ class ApiServingTests(unittest.TestCase):
         # No threshold in the request → the champion's saved operating threshold.
         self.assertEqual(body["threshold"], load_operating_threshold(DEFAULT_CHAMPION_CONFIG_PATH))
         self.assertEqual(body["feature_set_version"], "v1")
+        self.assertIsInstance(body["model_version"], str)
+        self.assertTrue(body["model_version"])
+        self.assertIs(body["requires_human_review"], True)
+        self.assertIsInstance(body["limitations"], str)
+        self.assertTrue(body["limitations"])
 
     def test_predict_respects_custom_threshold(self):
         payload = {**self.payload, "threshold": 0.3}

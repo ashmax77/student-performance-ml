@@ -16,6 +16,9 @@ export type PredictResponse = {
   probability: number;
   threshold: number;
   feature_set_version: string;
+  model_version: string;
+  requires_human_review: boolean;
+  limitations: string;
 };
 
 export type StudentFeaturePayload = {

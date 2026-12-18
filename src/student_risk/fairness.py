@@ -9,6 +9,7 @@ import numpy as np
 import pandas as pd
 from sklearn.calibration import calibration_curve
 from sklearn.metrics import (
+    average_precision_score,
     brier_score_loss,
     f1_score,
     precision_score,
@@ -28,6 +29,10 @@ from .split import RANDOM_STATE, TrainTestSplit
 
 DEFAULT_SLICE_COLUMNS = ("sex", "address", "school")
 DEFAULT_OPERATING_THRESHOLD = 0.45
+DEFAULT_N_BOOTSTRAP = 1000
+# Slices below these sizes are flagged unstable in the fairness report.
+MIN_STABLE_SLICE_N = 30
+MIN_STABLE_SLICE_POSITIVES = 10
 
 
 def _binary_metrics(y_true: pd.Series, y_pred: np.ndarray, y_proba: np.ndarray) -> dict[str, float]:
@@ -46,6 +51,66 @@ def _binary_metrics(y_true: pd.Series, y_pred: np.ndarray, y_proba: np.ndarray) 
     return out
 
 
+def bootstrap_f1_pr_auc_ci(
+    y_true: pd.Series | np.ndarray,
+    y_proba: np.ndarray,
+    *,
+    threshold: float,
+    n_boot: int = DEFAULT_N_BOOTSTRAP,
+    confidence: float = 0.95,
+    random_state: int = RANDOM_STATE,
+) -> dict[str, float]:
+    """
+    Percentile bootstrap confidence intervals for F1 (at ``threshold``) and PR-AUC.
+
+    Students are resampled with replacement ``n_boot`` times. A resample with no
+    at-risk students has no PR-AUC, so it is skipped for PR-AUC; if fewer than half
+    the resamples are usable the PR-AUC bounds are NaN. F1 is 0 for a resample with
+    no true or predicted at-risk students.
+    """
+    if not 0.0 < confidence < 1.0:
+        raise ValueError("confidence must be between 0 and 1")
+    labels, proba = _validate_binary_proba_inputs(y_true, y_proba)
+    labels = labels.astype(int)
+    n = labels.shape[0]
+    nan_out = {
+        "f1_ci_low": float("nan"),
+        "f1_ci_high": float("nan"),
+        "pr_auc": float("nan"),
+        "pr_auc_ci_low": float("nan"),
+        "pr_auc_ci_high": float("nan"),
+    }
+    if n == 0:
+        return nan_out
+    preds = (proba >= float(threshold)).astype(int)
+    rng = np.random.default_rng(random_state)
+    f1s: list[float] = []
+    aucs: list[float] = []
+    for _ in range(int(n_boot)):
+        idx = rng.integers(0, n, size=n)
+        yt, yp, pb = labels[idx], preds[idx], proba[idx]
+        tp = int(np.sum((yt == 1) & (yp == 1)))
+        fp = int(np.sum((yt == 0) & (yp == 1)))
+        fn = int(np.sum((yt == 1) & (yp == 0)))
+        denom = 2 * tp + fp + fn
+        f1s.append(2 * tp / denom if denom else 0.0)
+        if yt.sum() > 0:
+            aucs.append(float(average_precision_score(yt, pb)))
+    tail = (1.0 - confidence) / 2.0 * 100.0
+    out = dict(nan_out)
+    if f1s:
+        out["f1_ci_low"], out["f1_ci_high"] = (
+            float(v) for v in np.percentile(f1s, [tail, 100.0 - tail])
+        )
+    if labels.sum() > 0:
+        out["pr_auc"] = float(average_precision_score(labels, proba))
+    if len(aucs) >= max(10, int(0.5 * n_boot)):
+        out["pr_auc_ci_low"], out["pr_auc_ci_high"] = (
+            float(v) for v in np.percentile(aucs, [tail, 100.0 - tail])
+        )
+    return out
+
+
 def slice_metrics_table(
     features: pd.DataFrame,
     y_true: pd.Series,
@@ -53,36 +118,57 @@ def slice_metrics_table(
     *,
     slice_columns: Iterable[str] = DEFAULT_SLICE_COLUMNS,
     threshold: float = DEFAULT_OPERATING_THRESHOLD,
+    n_boot: int = DEFAULT_N_BOOTSTRAP,
+    min_n: int = MIN_STABLE_SLICE_N,
+    min_positives: int = MIN_STABLE_SLICE_POSITIVES,
+    random_state: int = RANDOM_STATE,
 ) -> pd.DataFrame:
-    """Per-group precision/recall/F1 at a fixed operating threshold."""
+    """
+    Per-group precision/recall/F1 at a fixed operating threshold, with bootstrap CIs.
+
+    Adds 95% bootstrap intervals for F1 and PR-AUC, ``n_positive``, and a
+    ``stable`` flag. A slice is unstable (``stable=False``, ``stability_note`` set)
+    when it has fewer than ``min_n`` students or fewer than ``min_positives``
+    at-risk students; read its metrics as anecdotes, not findings.
+    """
     feat = features.reset_index(drop=True)
     target = y_true.reset_index(drop=True)
     proba = np.asarray(y_proba, dtype=float)
     y_pred = (proba >= float(threshold)).astype(int)
-    rows: list[dict[str, Any]] = []
-    overall = _binary_metrics(target, y_pred, proba)
-    rows.append(
-        {
-            "slice_column": "overall",
-            "slice_value": "all",
+
+    def _row(column: str, value: str, idx: np.ndarray) -> dict[str, Any]:
+        group_y = target.iloc[idx]
+        metrics = _binary_metrics(group_y, y_pred[idx], proba[idx])
+        ci = bootstrap_f1_pr_auc_ci(
+            group_y.to_numpy(),
+            proba[idx],
+            threshold=threshold,
+            n_boot=n_boot,
+            random_state=random_state,
+        )
+        n_positive = int(group_y.sum())
+        reasons = []
+        if metrics["n"] < min_n:
+            reasons.append(f"n={metrics['n']} < {min_n}")
+        if n_positive < min_positives:
+            reasons.append(f"at-risk={n_positive} < {min_positives}")
+        return {
+            "slice_column": column,
+            "slice_value": value,
             "threshold": float(threshold),
-            **overall,
+            **metrics,
+            "n_positive": n_positive,
+            **ci,
+            "stable": not reasons,
+            "stability_note": "; ".join(reasons) if reasons else "ok",
         }
-    )
+
+    rows: list[dict[str, Any]] = [_row("overall", "all", np.arange(len(target)))]
     for column in slice_columns:
         if column not in feat.columns:
             raise KeyError(f"Slice column missing from features: {column}")
         for value, group in feat.groupby(column, dropna=False):
-            idx = group.index.to_numpy()
-            metrics = _binary_metrics(target.iloc[idx], y_pred[idx], proba[idx])
-            rows.append(
-                {
-                    "slice_column": column,
-                    "slice_value": str(value),
-                    "threshold": float(threshold),
-                    **metrics,
-                }
-            )
+            rows.append(_row(column, str(value), group.index.to_numpy()))
     return pd.DataFrame(rows)
 
 
@@ -165,6 +251,60 @@ def plot_calibration_figure(
     return output_path
 
 
+def plot_slice_ci_figure(
+    slices: pd.DataFrame,
+    *,
+    output_path: Path,
+    title: str = "F1 by slice with 95% bootstrap interval (outer test)",
+) -> Path:
+    """Forest plot: F1 per slice with its bootstrap interval; unstable slices are hollow."""
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    required = {"slice_column", "slice_value", "n", "f1", "f1_ci_low", "f1_ci_high", "stable"}
+    missing = required - set(slices.columns)
+    if missing:
+        raise ValueError(f"slices table missing columns: {sorted(missing)}")
+
+    table = slices.reset_index(drop=True)
+    ys = np.arange(len(table))[::-1]
+    fig, ax = plt.subplots(figsize=(7, 0.55 * len(table) + 1.6))
+    for y, row in zip(ys, table.itertuples()):
+        color = "#0f766e" if row.stable else "#b45309"
+        ax.plot([row.f1_ci_low, row.f1_ci_high], [y, y], color=color, linewidth=2)
+        ax.plot(
+            row.f1,
+            y,
+            marker="o",
+            markersize=8,
+            color=color,
+            markerfacecolor=color if row.stable else "white",
+        )
+    ax.set_yticks(ys)
+    ax.set_yticklabels(
+        [
+            f"{r.slice_column}={r.slice_value} (n={int(r.n)})"
+            + ("" if r.stable else " unstable")
+            for r in table.itertuples()
+        ]
+    )
+    overall = table[table["slice_column"] == "overall"]
+    if not overall.empty:
+        ax.axvline(float(overall.iloc[0]["f1"]), color="#9aa5b1", linestyle="--", linewidth=1)
+    ax.axvline(0.511, color="#6b7280", linestyle=":", linewidth=1)
+    ax.text(0.511, ys.max() + 0.7, "Phase 0 RF F1", fontsize=8, ha="center", color="#6b7280")
+    ax.set_xlim(0, 1)
+    ax.set_xlabel("F1 (dot) with 95% bootstrap interval")
+    ax.set_title(title)
+    fig.tight_layout()
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(output_path, dpi=150, bbox_inches="tight")
+    plt.close(fig)
+    return output_path
+
+
 def evaluate_fairness_and_calibration_from_yaml(
     config_path: Path | str | None = None,
     split: TrainTestSplit | None = None,
@@ -172,13 +312,15 @@ def evaluate_fairness_and_calibration_from_yaml(
     threshold: float | None = None,
     slice_columns: Iterable[str] = DEFAULT_SLICE_COLUMNS,
     n_bins: int = 10,
+    n_boot: int = DEFAULT_N_BOOTSTRAP,
     random_state: int = RANDOM_STATE,
 ) -> dict[str, Any]:
     """
     Fit champion YAML on train; score fairness slices + calibration on test.
 
     If ``threshold`` is None, the operating threshold saved in the YAML is used
-    (falling back to 0.45 only when the YAML has none).
+    (falling back to 0.45 only when the YAML has none). ``n_boot`` sets the number
+    of bootstrap resamples behind the slice confidence intervals.
     """
     from .tuning import load_operating_threshold, load_tune_result
 
@@ -202,6 +344,8 @@ def evaluate_fairness_and_calibration_from_yaml(
         proba,
         slice_columns=slice_columns,
         threshold=threshold,
+        n_boot=n_boot,
+        random_state=random_state,
     )
     reliability, brier = calibration_reliability_table(
         split.y_test, proba, n_bins=n_bins
@@ -224,3 +368,4 @@ def evaluate_fairness_and_calibration_from_yaml(
 DEFAULT_SLICE_REPORT = PROJECT_ROOT / "reports" / "fairness_slices.csv"
 DEFAULT_CALIBRATION_REPORT = PROJECT_ROOT / "reports" / "calibration_reliability.csv"
 DEFAULT_CALIBRATION_FIGURE = DEFAULT_FIGURES_DIR / "calibration_curve_champion.png"
+DEFAULT_SLICE_CI_FIGURE = DEFAULT_FIGURES_DIR / "fairness_slice_f1_ci.png"

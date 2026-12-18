@@ -118,6 +118,7 @@ def predict(request: StudentFeatureRequest) -> PredictResponse:
             loaded.pipeline,
             request.feature_dict(),
             threshold=threshold,
+            model_version=loaded.resolved_model_version,
         )
     except (KeyError, ValueError, TypeError, AttributeError, IndexError) as exc:
         # Feature prep / scoring input failures → 400 (serving helpers also

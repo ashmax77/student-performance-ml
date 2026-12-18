@@ -18,6 +18,12 @@ from .tracking import (
 )
 
 DEFAULT_PREDICT_THRESHOLD = 0.5
+REQUIRES_HUMAN_REVIEW = True
+PREDICTION_LIMITATIONS = (
+    "Decision-support estimate trained on 395 UCI Mathematics students without "
+    "period grades (G1/G2/G3); small-sample accuracy and subgroup rates vary "
+    "and must not drive automated student decisions."
+)
 
 DEFAULT_JOBLIB_PATH = PROJECT_ROOT / "models" / "student_risk_pipeline.joblib"
 DEFAULT_MODEL_URI = f"models:/{DEFAULT_REGISTERED_MODEL_NAME}@{DEFAULT_MODEL_ALIAS}"
@@ -39,6 +45,13 @@ class LoadedModel:
     # Threshold used when a request does not set one, and where it came from.
     default_threshold: float = DEFAULT_PREDICT_THRESHOLD
     threshold_source: str = "fallback_default"
+
+    @property
+    def resolved_model_version(self) -> str:
+        """Non-empty version label for prediction responses (MLflow version or local joblib)."""
+        if self.version:
+            return f"{self.source}:v{self.version}"
+        return f"{self.source}:local"
 
 
 def _load_from_mlflow(
@@ -185,13 +198,14 @@ def predict_at_risk(
     features: Mapping[str, Any],
     *,
     threshold: float = DEFAULT_PREDICT_THRESHOLD,
+    model_version: str = "local",
 ) -> dict[str, Any]:
     """
     Score one student and apply a decision threshold to P(at_risk=1).
 
-    Returns class, probability, and the threshold used.
-    Input/feature failures raise ``ValueError`` / ``TypeError`` / ``KeyError``
-    so HTTP handlers can map them to 400 instead of an unhandled 500.
+    Returns class, probability, threshold, model_version, human-review flag, and
+    limitations text. Input/feature failures raise ``ValueError`` / ``TypeError`` /
+    ``KeyError`` so HTTP handlers can map them to 400 instead of an unhandled 500.
     """
     if not 0.0 <= float(threshold) <= 1.0:
         raise ValueError("threshold must be between 0 and 1")
@@ -212,4 +226,7 @@ def predict_at_risk(
         "probability": probability,
         "threshold": float(threshold),
         "feature_set_version": FEATURE_SET_VERSION,
+        "model_version": model_version,
+        "requires_human_review": REQUIRES_HUMAN_REVIEW,
+        "limitations": PREDICTION_LIMITATIONS,
     }

@@ -97,6 +97,9 @@ class PredictResponse(BaseModel):
     probability: float
     threshold: float
     feature_set_version: str = FEATURE_SET_VERSION
+    model_version: str
+    requires_human_review: bool
+    limitations: str
 
 
 class HealthResponse(BaseModel):
