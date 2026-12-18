@@ -12,6 +12,7 @@ env/
 
 models/*.joblib
 models/*.pkl
+models/*.sha256
 
 # Raw dataset files are kept locally and are not committed.
 data/*.csv

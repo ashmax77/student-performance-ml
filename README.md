@@ -141,6 +141,27 @@ Every `/predict` response also carries `model_version`, `requires_human_review` 
 
 ---
 
+## Artifact governance & drift check
+
+| Control | What it does | Where |
+| --- | --- | --- |
+| **Run provenance** | Each MLflow run logs `dataset_sha256`, `git_commit`, `split_index_hash` (plus `git_dirty` tag), so a result can be traced to exact data, code and train/test rows. | `src/student_risk/governance.py`, `tracking.py` |
+| **Verified model loading** | The joblib file's SHA-256 is checked against `models/<file>.joblib.sha256` (or `STUDENT_RISK_JOBLIB_SHA256`) **before** it is unpickled. A mismatch refuses to load. No recorded hash → loads but `/health` shows `artifact_verified: false`; set `STUDENT_RISK_REQUIRE_HASH=1` to make that an error. | `serving.py` |
+| **Drift check** | Training means, spreads, category frequencies and missingness are saved in [`configs/drift_reference.json`](configs/drift_reference.json). `/predict` flags unusual inputs (`drift_flag`, `drift_features`); `check_batch_drift` compares a batch of requests. Advisory only. | `src/student_risk/drift.py` |
+
+```bash
+python scripts/seal_artifacts.py        # write the joblib .sha256 + drift reference, print provenance
+python scripts/run_drift_evidence.py    # reproduce the chart below
+```
+
+![Drift check evidence](reports/figures/drift_check_evidence.png)
+
+On the 79 held-out rows the per-request check flags **4%** of normal rows (false alarms) versus **57%** with age +4 years, **23%** with absences ×3+10, and **66%** when age, absences and failures are all shifted. A population shift like "all students female" is **not** visible per request (4%) but the batch check catches it. Rare-but-valid 1–5 ratings (e.g. `Dalc=5`) are checked by range only, so they are not flagged. Figures: [`reports/drift_check_evidence.csv`](reports/drift_check_evidence.csv).
+
+> **Limits.** Hashes prove a file is unchanged since it was recorded, not that it is correct; the sidecar must be stored somewhere an attacker cannot also edit. Only the joblib path is hash-checked: a model loaded from the MLflow registry is not. The drift check uses simple z-score / range rules on 316 training rows and will raise false alarms on rare-but-valid inputs.
+
+---
+
 ## Architecture
 
 ```mermaid
@@ -184,6 +205,7 @@ Model card (intended use, metrics, ethics): [`docs/model_card.md`](docs/model_ca
 | SHAP + permutation | `explain.py`, `scripts/run_explainability.py` |
 | Fairness slices + calibration | `fairness.py`, `scripts/run_fairness_calibration.py` |
 | MLflow tracking + registry | `tracking.py`, `scripts/run_mlflow_train.py` |
+| Artifact hashes + drift check | `governance.py`, `drift.py`, `scripts/seal_artifacts.py` |
 | FastAPI serving | `api/main.py`, `serving.py` |
 | Next.js risk UI | `frontend/` |
 | Docker + CI | `docker-compose.yml`, `.github/workflows/ci.yml` |

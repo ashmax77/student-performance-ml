@@ -92,9 +92,13 @@ def log_final_holdout_run(
     tracking_uri: str | Path | None = None,
     experiment_name: str = DEFAULT_EXPERIMENT_NAME,
     extra_tags: dict[str, str] | None = None,
+    provenance: dict[str, str] | None = None,
 ) -> str:
     """
     Start an MLflow run and log final-holdout params, metrics, and tags.
+
+    ``provenance`` (dataset SHA-256, git commit, split-index hash) is logged as
+    params, which MLflow will not let anyone overwrite later, plus a ``git_dirty`` tag.
 
     Returns the run_id. Does not log artifacts or register models (later helpers).
     """
@@ -113,6 +117,9 @@ def log_final_holdout_run(
     }
     if tuning_best_score is not None:
         params["tuning_best_score"] = tuning_best_score
+    provenance = dict(provenance or {})
+    git_dirty = provenance.pop("git_dirty", None)
+    params.update(provenance)
 
     metric_keys = (
         "precision",
@@ -136,6 +143,8 @@ def log_final_holdout_run(
         "beats_phase0_f1": str(bool(metrics_row.get("beats_phase0_f1", False))).lower(),
         "phase": "final_holdout",
     }
+    if git_dirty is not None:
+        tags["git_dirty"] = str(git_dirty)
     if extra_tags:
         tags.update({str(k): str(v) for k, v in extra_tags.items()})
 
@@ -161,6 +170,8 @@ def run_and_log_final_holdout_from_yaml(
 
     Returns ``(run_id, metrics_dict)``.
     """
+    from .governance import collect_provenance
+    from .models import load_split_for_training
     from .tuning import load_tune_result
 
     path = Path(config_path) if config_path is not None else DEFAULT_BEST_PARAMS_PATH
@@ -168,6 +179,10 @@ def run_and_log_final_holdout_from_yaml(
     model_name = str(payload["model_name"])
     best_params = dict(payload["best_params"])
     tuner = str(payload.get("tuner", ""))
+
+    if split is None:
+        _, _, split = load_split_for_training(random_state=random_state)
+    provenance = collect_provenance(split)
 
     results = evaluate_tuned_holdout(
         model_name,
@@ -196,6 +211,7 @@ def run_and_log_final_holdout_from_yaml(
         tracking_uri=tracking_uri,
         experiment_name=experiment_name,
         extra_tags={"config_path": str(path)},
+        provenance=provenance,
     )
     return run_id, row
 
@@ -222,6 +238,7 @@ def default_report_artifact_paths(
     label = f"{model_name}_{tuner}" if tuner else model_name
     candidates = [
         root / "configs" / f"best_params_{label}.yaml",
+        root / "configs" / "drift_reference.json",
         root / "reports" / "final_holdout_metrics.csv",
         root / "reports" / "threshold_selected.csv",
         root / "reports" / f"shap_importance_{label}.csv",

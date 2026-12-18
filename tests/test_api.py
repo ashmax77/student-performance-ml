@@ -74,6 +74,36 @@ class ApiServingTests(unittest.TestCase):
         self.assertIsInstance(body["limitations"], str)
         self.assertTrue(body["limitations"])
 
+    def test_predict_reports_drift_check_for_typical_row(self):
+        with TestClient(app) as client:
+            body = client.post("/predict", json=self.payload).json()
+            health = client.get("/health").json()
+        self.assertTrue(health["drift_reference_loaded"])
+        self.assertTrue(body["drift_checked"])
+        self.assertIsInstance(body["drift_features"], list)
+
+    def test_predict_flags_out_of_range_input(self):
+        payload = {**self.payload, "absences": 93, "age": 22, "failures": 4}
+        with TestClient(app) as client:
+            body = client.post("/predict", json=payload).json()
+        self.assertTrue(body["drift_flag"])
+        self.assertIn("absences", body["drift_features"])
+
+    def test_predict_still_works_without_drift_reference(self):
+        with patch.dict(os.environ, {"STUDENT_RISK_DRIFT_REFERENCE": str(PROJECT_ROOT / "nope.json")}):
+            with TestClient(app) as client:
+                response = client.post("/predict", json=self.payload)
+                health = client.get("/health").json()
+        self.assertEqual(response.status_code, 200)
+        self.assertFalse(response.json()["drift_checked"])
+        self.assertFalse(health["drift_reference_loaded"])
+
+    def test_health_reports_model_file_hash(self):
+        with TestClient(app) as client:
+            body = client.get("/health").json()
+        if body["model_source"] == "joblib":
+            self.assertEqual(len(body["artifact_sha256"]), 64)
+
     def test_predict_respects_custom_threshold(self):
         payload = {**self.payload, "threshold": 0.3}
         with TestClient(app) as client:

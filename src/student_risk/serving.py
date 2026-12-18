@@ -45,7 +45,9 @@ class LoadedModel:
     # Threshold used when a request does not set one, and where it came from.
     default_threshold: float = DEFAULT_PREDICT_THRESHOLD
     threshold_source: str = "fallback_default"
-
+    # SHA-256 of the joblib file and whether it matched a trusted hash (None for MLflow loads).
+    artifact_sha256: str | None = None
+    artifact_verified: bool = False
     @property
     def resolved_model_version(self) -> str:
         """Non-empty version label for prediction responses (MLflow version or local joblib)."""
@@ -93,8 +95,12 @@ def _load_from_mlflow(
 def _load_from_joblib(path: Path) -> LoadedModel:
     import joblib
 
+    from .governance import verify_artifact
+
     if not path.exists():
         raise FileNotFoundError(f"Joblib model not found: {path}")
+    # Hash first: unpickling a tampered file can run arbitrary code.
+    integrity = verify_artifact(path)
     pipeline = joblib.load(path)
     return LoadedModel(
         pipeline=pipeline,
@@ -103,6 +109,8 @@ def _load_from_joblib(path: Path) -> LoadedModel:
         registered_model_name=None,
         alias=None,
         version=None,
+        artifact_sha256=integrity.sha256,
+        artifact_verified=integrity.verified,
     )
 
 

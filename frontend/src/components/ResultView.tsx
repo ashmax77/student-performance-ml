@@ -44,6 +44,14 @@ export function ResultView({ prediction, health, healthError = null }: ResultVie
             <li>
               <strong>Limitations:</strong> {prediction.limitations}
             </li>
+            <li>
+              <strong>Input check:</strong>{" "}
+              {!prediction.drift_checked
+                ? "Not available (no training reference loaded)"
+                : prediction.drift_flag
+                  ? `Unusual vs training data: ${(prediction.drift_features ?? []).join(", ")}. Treat this score with extra caution.`
+                  : "Looks similar to the training data"}
+            </li>
           </ul>
         </>
       )}
@@ -78,6 +86,12 @@ export function ResultView({ prediction, health, healthError = null }: ResultVie
           </li>
           <li>
             <strong>API default threshold:</strong> {health.default_threshold}
+          </li>
+          <li>
+            <strong>Model file hash:</strong>{" "}
+            {health.artifact_sha256
+              ? `${health.artifact_sha256.slice(0, 12)}… (${health.artifact_verified ? "verified" : "not verified"})`
+              : "—"}
           </li>
         </ul>
       ) : null}

@@ -16,6 +16,11 @@ for path in (str(PROJECT_ROOT), str(SRC_DIR)):
         sys.path.insert(0, path)
 
 from api.schemas import HealthResponse, PredictResponse, StudentFeatureRequest  # noqa: E402
+from student_risk.drift import (  # noqa: E402
+    DEFAULT_DRIFT_REFERENCE_PATH,
+    check_row_drift,
+    load_reference as load_drift_reference,
+)
 from student_risk.features import FEATURE_SET_VERSION  # noqa: E402
 from student_risk.serving import (  # noqa: E402
     DEFAULT_JOBLIB_PATH,
@@ -52,8 +57,13 @@ def load_model_from_env() -> LoadedModel:
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     app.state.model = load_model_from_env()
+    # Missing/unreadable reference only turns the drift check off; it never blocks serving.
+    app.state.drift_reference = load_drift_reference(
+        _env_path("STUDENT_RISK_DRIFT_REFERENCE", DEFAULT_DRIFT_REFERENCE_PATH)
+    )
     yield
     app.state.model = None
+    app.state.drift_reference = None
 
 
 app = FastAPI(
@@ -96,6 +106,9 @@ def health() -> HealthResponse:
         feature_set_version=FEATURE_SET_VERSION,
         default_threshold=model.default_threshold,
         threshold_source=model.threshold_source,
+        artifact_sha256=model.artifact_sha256,
+        artifact_verified=model.artifact_verified,
+        drift_reference_loaded=getattr(app.state, "drift_reference", None) is not None,
     )
 
 
@@ -124,4 +137,21 @@ def predict(request: StudentFeatureRequest) -> PredictResponse:
         # Feature prep / scoring input failures → 400 (serving helpers also
         # normalize rarer exceptions into ValueError for this path).
         raise HTTPException(status_code=400, detail=str(exc)) from exc
+    result.update(_drift_fields(request.feature_dict()))
     return PredictResponse(**result)
+
+
+def _drift_fields(features: dict) -> dict:
+    """Drift check for one request; any failure leaves the check off, never the prediction."""
+    reference = getattr(app.state, "drift_reference", None)
+    if reference is None:
+        return {"drift_checked": False, "drift_flag": False, "drift_features": []}
+    try:
+        report = check_row_drift(features, reference)
+    except Exception:  # noqa: BLE001 - advisory check must not break /predict
+        return {"drift_checked": False, "drift_flag": False, "drift_features": []}
+    return {
+        "drift_checked": True,
+        "drift_flag": report["drift_flag"],
+        "drift_features": report["features"],
+    }

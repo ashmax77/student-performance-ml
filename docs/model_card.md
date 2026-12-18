@@ -69,6 +69,20 @@ treated as production performance.
 - Re-fit and re-register before treating any alias as current.
 - Keep educational disclaimer visible in README and UI contexts.
 
+## Governance and monitoring
+
+- **Provenance:** every MLflow run logs the dataset SHA-256, git commit
+  (with a `git_dirty` tag) and a hash of the train/test row ids.
+- **Integrity:** the joblib model is hashed and compared with its recorded
+  SHA-256 before loading; `/health` reports `artifact_sha256` and
+  `artifact_verified`. A model with no recorded hash still loads but is shown
+  as unverified. Models loaded from the MLflow registry are not hash-checked.
+- **Drift:** `configs/drift_reference.json` holds training means, category
+  frequencies and missingness. `/predict` returns `drift_flag` and
+  `drift_features` for unusual inputs (advisory; it does not change the
+  prediction). Flags are noisy on 316 training rows (about 4% of normal
+  held-out rows are flagged).
+
 ## Serving
 
 - FastAPI: `GET /health`, `POST /predict` (response includes `model_version`,

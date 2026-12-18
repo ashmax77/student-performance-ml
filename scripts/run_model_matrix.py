@@ -199,7 +199,11 @@ def main() -> None:
         )
         MODELS_DIR.mkdir(parents=True, exist_ok=True)
         joblib.dump(pipeline, DEFAULT_JOBLIB)
-        print(f"Promoted joblib → {DEFAULT_JOBLIB.relative_to(PROJECT_ROOT)}")
+        # Record the new file's hash so serving can verify it before loading.
+        from student_risk.governance import write_sha256_sidecar
+
+        write_sha256_sidecar(DEFAULT_JOBLIB)
+        print(f"Promoted joblib → {DEFAULT_JOBLIB.relative_to(PROJECT_ROOT)} (+ .sha256)")
     elif champion["model"] == "random_forest":
         print("RF remains champion; joblib left unchanged.")
 

@@ -8,6 +8,9 @@ export type HealthResponse = {
   version: string | null;
   feature_set_version: string;
   default_threshold: number;
+  artifact_sha256?: string | null;
+  artifact_verified?: boolean;
+  drift_reference_loaded?: boolean;
 };
 
 export type PredictResponse = {
@@ -19,6 +22,9 @@ export type PredictResponse = {
   model_version: string;
   requires_human_review: boolean;
   limitations: string;
+  drift_checked?: boolean;
+  drift_flag?: boolean;
+  drift_features?: string[];
 };
 
 export type StudentFeaturePayload = {

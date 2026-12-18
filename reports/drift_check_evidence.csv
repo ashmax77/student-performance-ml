@@ -1,0 +1,6 @@
+scenario,n_rows,row_flag_rate,batch_features_drifted
+Normal test rows,79,0.0379746835443038,0
+Age +4 years,79,0.569620253164557,1
+Absences x3 + 10,79,0.22784810126582278,1
+All students female,79,0.0379746835443038,1
+"Age, absences, failures shifted",79,0.6582278481012658,3

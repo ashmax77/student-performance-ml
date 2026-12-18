@@ -100,6 +100,10 @@ class PredictResponse(BaseModel):
     model_version: str
     requires_human_review: bool
     limitations: str
+    # Drift check against training statistics; advisory only.
+    drift_checked: bool = False
+    drift_flag: bool = False
+    drift_features: list[str] = Field(default_factory=list)
 
 
 class HealthResponse(BaseModel):
@@ -113,3 +117,6 @@ class HealthResponse(BaseModel):
     feature_set_version: str = FEATURE_SET_VERSION
     default_threshold: float = 0.5
     threshold_source: str | None = None
+    artifact_sha256: str | None = None
+    artifact_verified: bool = False
+    drift_reference_loaded: bool = False
