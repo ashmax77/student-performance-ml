@@ -9,6 +9,7 @@ from typing import Any, Mapping
 import pandas as pd
 
 from .data import LEAKAGE_COLUMNS, PROJECT_ROOT
+from .explain import DEFAULT_LOCAL_TOP_N, build_tree_explainer, explain_local_shap
 from .features import FEATURE_SET_VERSION, prepare_feature_matrix
 from .tracking import (
     DEFAULT_MODEL_ALIAS,
@@ -48,6 +49,8 @@ class LoadedModel:
     # SHA-256 of the joblib file and whether it matched a trusted hash (None for MLflow loads).
     artifact_sha256: str | None = None
     artifact_verified: bool = False
+    shap_explainer: Any | None = None
+
     @property
     def resolved_model_version(self) -> str:
         """Non-empty version label for prediction responses (MLflow version or local joblib)."""
@@ -151,7 +154,13 @@ def load_champion_model(
         prefer_mlflow=prefer_mlflow,
     )
     threshold, source = load_configured_threshold(config_path)
-    return replace(loaded, default_threshold=threshold, threshold_source=source)
+    explainer = build_tree_explainer(loaded.pipeline)
+    return replace(
+        loaded,
+        default_threshold=threshold,
+        threshold_source=source,
+        shap_explainer=explainer,
+    )
 
 
 def _load_champion_pipeline(
@@ -207,13 +216,16 @@ def predict_at_risk(
     *,
     threshold: float = DEFAULT_PREDICT_THRESHOLD,
     model_version: str = "local",
+    top_n_contributions: int = DEFAULT_LOCAL_TOP_N,
+    explainer: Any | None = None,
 ) -> dict[str, Any]:
     """
     Score one student and apply a decision threshold to P(at_risk=1).
 
-    Returns class, probability, threshold, model_version, human-review flag, and
-    limitations text. Input/feature failures raise ``ValueError`` / ``TypeError`` /
-    ``KeyError`` so HTTP handlers can map them to 400 instead of an unhandled 500.
+    Returns class, probability, threshold, model_version, human-review flag,
+    limitations text, and top signed local SHAP contributions. Input/feature
+    failures raise ``ValueError`` / ``TypeError`` / ``KeyError`` so HTTP handlers
+    can map them to 400 instead of an unhandled 500.
     """
     if not 0.0 <= float(threshold) <= 1.0:
         raise ValueError("threshold must be between 0 and 1")
@@ -228,6 +240,15 @@ def predict_at_risk(
     except Exception as exc:  # noqa: BLE001 — treat unusable request/model I/O as client-facing
         raise ValueError(f"Unable to score feature payload: {exc}") from exc
     predicted_class = int(probability >= float(threshold))
+    try:
+        contributions = explain_local_shap(
+            pipeline,
+            matrix,
+            top_n=top_n_contributions,
+            explainer=explainer,
+        )
+    except Exception:  # noqa: BLE001 — never fail scoring if local SHAP is unavailable
+        contributions = []
     return {
         "at_risk": bool(predicted_class),
         "predicted_class": predicted_class,
@@ -237,4 +258,5 @@ def predict_at_risk(
         "model_version": model_version,
         "requires_human_review": REQUIRES_HUMAN_REVIEW,
         "limitations": PREDICTION_LIMITATIONS,
+        "top_contributions": contributions,
     }

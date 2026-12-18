@@ -91,6 +91,12 @@ class StudentFeatureRequest(BaseModel):
         return {name: payload[name] for name in BASE_FEATURE_NAMES}
 
 
+class FeatureContribution(BaseModel):
+    feature: str
+    shap_value: float
+    direction: Literal["increases_risk", "decreases_risk"]
+
+
 class PredictResponse(BaseModel):
     at_risk: bool
     predicted_class: int
@@ -100,6 +106,7 @@ class PredictResponse(BaseModel):
     model_version: str
     requires_human_review: bool
     limitations: str
+    top_contributions: list[FeatureContribution] = Field(default_factory=list)
     # Drift check against training statistics; advisory only.
     drift_checked: bool = False
     drift_flag: bool = False

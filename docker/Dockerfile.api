@@ -18,10 +18,15 @@ COPY requirements-serve.txt .
 RUN pip install --upgrade pip \
     && pip install -r requirements-serve.txt
 
-COPY api/ api/
-COPY src/ src/
-COPY configs/ configs/
-RUN mkdir -p models
+RUN groupadd --system --gid 1001 appuser \
+    && useradd --system --uid 1001 --gid appuser --no-create-home appuser
+
+COPY --chown=appuser:appuser api/ api/
+COPY --chown=appuser:appuser src/ src/
+COPY --chown=appuser:appuser configs/ configs/
+RUN mkdir -p models && chown appuser:appuser models
+
+USER appuser
 
 EXPOSE 8000
 

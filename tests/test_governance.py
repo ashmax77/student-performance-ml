@@ -177,5 +177,17 @@ class MlflowProvenanceTests(unittest.TestCase):
             self.assertNotIn("dataset_sha256", mlflow.get_run(run_id).data.params)
 
 
+class ContainerHardeningTests(unittest.TestCase):
+    def test_api_dockerfile_runs_as_non_root_user(self):
+        dockerfile = (PROJECT_ROOT / "docker" / "Dockerfile.api").read_text(encoding="utf-8")
+        user_lines = [
+            line.strip()
+            for line in dockerfile.splitlines()
+            if line.strip().upper().startswith("USER ")
+        ]
+        self.assertTrue(user_lines, "docker/Dockerfile.api must declare a USER")
+        self.assertNotEqual(user_lines[-1].split()[1].lower(), "root")
+
+
 if __name__ == "__main__":
     unittest.main()

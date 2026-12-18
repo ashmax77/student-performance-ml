@@ -21,11 +21,19 @@ from student_risk.models import (
     load_split_for_training,
 )
 
+IS_WINDOWS = sys.platform.startswith("win")
+WINDOWS_LGBM_SKIP_REASON = (
+    "LightGBM native C++ LGBM_DatasetSetField crashes with an access violation on "
+    "Windows; LightGBM fit/predict tests run on Linux CI (ubuntu-latest)."
+)
+
+
 class AdvancedModelTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         _, _, cls.split = load_split_for_training()
-        cls.fitted = fit_advanced_models(cls.split)
+        names = ("xgboost", "random_forest") if IS_WINDOWS else ADVANCED_MODEL_NAMES
+        cls.fitted = fit_advanced_models(cls.split, model_names=names)
 
     def test_advanced_registry(self):
         self.assertEqual(ADVANCED_MODEL_NAMES, ("xgboost", "lightgbm", "random_forest"))
@@ -56,13 +64,23 @@ class AdvancedModelTests(unittest.TestCase):
         self.assertTrue(set(LEAKAGE_COLUMNS).isdisjoint(self.split.X_train.columns))
 
     def test_fit_on_train_predicts_test(self):
-        for name, pipeline in self.fitted.items():
+        for name in ("xgboost", "random_forest"):
+            pipeline = self.fitted[name]
             with self.subTest(model=name):
                 predictions = pipeline.predict(self.split.X_test)
                 probabilities = pipeline.predict_proba(self.split.X_test)
                 self.assertEqual(len(predictions), len(self.split.y_test))
                 self.assertTrue(set(predictions).issubset({0, 1}))
                 self.assertEqual(probabilities.shape, (len(self.split.y_test), 2))
+
+    @unittest.skipIf(IS_WINDOWS, WINDOWS_LGBM_SKIP_REASON)
+    def test_lightgbm_fit_on_train_predicts_test(self):
+        pipeline = self.fitted["lightgbm"]
+        predictions = pipeline.predict(self.split.X_test)
+        probabilities = pipeline.predict_proba(self.split.X_test)
+        self.assertEqual(len(predictions), len(self.split.y_test))
+        self.assertTrue(set(predictions).issubset({0, 1}))
+        self.assertEqual(probabilities.shape, (len(self.split.y_test), 2))
 
 if __name__ == "__main__":
     unittest.main()

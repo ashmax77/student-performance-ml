@@ -73,6 +73,12 @@ class ApiServingTests(unittest.TestCase):
         self.assertIs(body["requires_human_review"], True)
         self.assertIsInstance(body["limitations"], str)
         self.assertTrue(body["limitations"])
+        contribs = body["top_contributions"]
+        self.assertEqual(len(contribs), 5)
+        for item in contribs:
+            self.assertIsInstance(item["feature"], str)
+            self.assertIsInstance(item["shap_value"], float)
+            self.assertIn(item["direction"], {"increases_risk", "decreases_risk"})
 
     def test_predict_reports_drift_check_for_typical_row(self):
         with TestClient(app) as client:

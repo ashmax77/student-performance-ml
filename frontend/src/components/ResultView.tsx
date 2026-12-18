@@ -53,6 +53,25 @@ export function ResultView({ prediction, health, healthError = null }: ResultVie
                   : "Looks similar to the training data"}
             </li>
           </ul>
+          {prediction.top_contributions && prediction.top_contributions.length > 0 ? (
+            <div className="shap-block">
+              <h3>Top drivers (local SHAP)</h3>
+              <ul className="shap-list">
+                {prediction.top_contributions.map((item) => {
+                  const sign = item.shap_value >= 0 ? "+" : "";
+                  return (
+                    <li key={item.feature} className="shap-row">
+                      <span className="shap-feature">{item.feature}</span>
+                      <span className={`shap-value ${item.direction}`}>
+                        {sign}
+                        {item.shap_value.toFixed(3)}
+                      </span>
+                    </li>
+                  );
+                })}
+              </ul>
+            </div>
+          ) : null}
         </>
       )}
 

@@ -23,6 +23,7 @@ DEFAULT_REPORTS_DIR = PROJECT_ROOT / "reports"
 DEFAULT_SHAP_MAX_SAMPLES = 80
 DEFAULT_PERM_N_REPEATS = 10
 DEFAULT_TOP_N = 20
+DEFAULT_LOCAL_TOP_N = 5
 
 def _ensure_dir(path: Path) -> Path:
     path.mkdir(parents=True, exist_ok=True)
@@ -84,6 +85,65 @@ def compute_shap_importance(
         .reset_index(drop=True)
     )
     return importance, shap_matrix, names
+
+
+def build_tree_explainer(pipeline: PipelineLike) -> Any | None:
+    """Build a ``shap.TreeExplainer`` for tree classifiers, or ``None`` if unsupported."""
+    try:
+        import shap
+
+        classifier = pipeline.named_steps["classifier"]
+        return shap.TreeExplainer(classifier)
+    except Exception:  # noqa: BLE001 - non-tree or missing optional shap
+        return None
+
+
+def explain_local_shap(
+    pipeline: PipelineLike,
+    features: pd.DataFrame,
+    *,
+    top_n: int = DEFAULT_LOCAL_TOP_N,
+    explainer: Any | None = None,
+) -> list[dict[str, Any]]:
+    """
+    Return the top ``top_n`` signed positive-class SHAP contributions for one student.
+
+    Positive values push P(at_risk=1) up; negative values push it down.
+    """
+    if len(features) != 1:
+        raise ValueError(f"Local explanation expects 1 row, got {len(features)}")
+    if int(top_n) < 1:
+        raise ValueError("top_n must be >= 1")
+
+    import shap
+
+    matrix, names = transform_features(pipeline, features)
+    active_explainer = (
+        explainer
+        if explainer is not None
+        else shap.TreeExplainer(pipeline.named_steps["classifier"])
+    )
+    raw = active_explainer.shap_values(matrix)
+    shap_row = _positive_class_shap_matrix(raw)[0]
+    if shap_row.shape[0] != len(names):
+        raise ValueError(f"SHAP feature dim {shap_row.shape[0]} != names {len(names)}")
+
+    ranked = sorted(
+        (
+            (name.split("__", 1)[-1], float(val))
+            for name, val in zip(names, shap_row)
+        ),
+        key=lambda item: (-abs(item[1]), item[0]),
+    )[: int(top_n)]
+
+    return [
+        {
+            "feature": feature,
+            "shap_value": round(value, 6),
+            "direction": "increases_risk" if value >= 0 else "decreases_risk",
+        }
+        for feature, value in ranked
+    ]
 
 def compute_permutation_importance_table(
     pipeline: PipelineLike,

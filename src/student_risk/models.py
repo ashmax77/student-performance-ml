@@ -1,5 +1,5 @@
 from __future__ import annotations
-from typing import Any
+from typing import Any, Iterable
 import pandas as pd
 from imblearn.over_sampling import SMOTE
 from imblearn.pipeline import Pipeline as ImbPipeline
@@ -237,6 +237,7 @@ def fit_advanced_models(
     split: TrainTestSplit | None = None,
     *,
     random_state: int = RANDOM_STATE,
+    model_names: Iterable[str] | None = None,
 ) -> dict[str, PipelineLike]:
     if split is None:
         _, _, split = load_split_for_training(random_state=random_state)
@@ -246,8 +247,13 @@ def fit_advanced_models(
         split.y_train,
         random_state=random_state,
     )
+    selected = tuple(model_names) if model_names is not None else ADVANCED_MODEL_NAMES
+    unknown = [name for name in selected if name not in pipelines]
+    if unknown:
+        raise ValueError(f"Unknown advanced model(s): {unknown}")
     fitted: dict[str, PipelineLike] = {}
-    for name, pipeline in pipelines.items():
+    for name in selected:
+        pipeline = pipelines[name]
         pipeline.fit(split.X_train, split.y_train)
         fitted[name] = pipeline
     return fitted

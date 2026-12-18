@@ -44,8 +44,8 @@ PR-AUC **0.43–0.80**. The F1 interval contains the Phase 0 baseline (0.511), s
 the gain over it is not statistically established.
 
 Bake-off vs tuned XGBoost (same protocol): XGB selected-threshold test F1
-**0.500** — RF remains champion. LightGBM was skipped on Windows due to a
-native crash during tuning.
+**0.500** — RF remains champion. LightGBM fit/predict tests skip on Windows
+(`LGBM_DatasetSetField` native access violation) and run on Linux CI (`ubuntu-latest`).
 
 These figures are small-sample estimates on a public dataset and must not be
 treated as production performance.
@@ -86,7 +86,7 @@ treated as production performance.
 ## Serving
 
 - FastAPI: `GET /health`, `POST /predict` (response includes `model_version`,
-  `requires_human_review` = true, and a `limitations` string; the saved operating
-  threshold is the default cut-off)
-- UI: Next.js Early Signal dashboard
-- Containers: `docker compose up --build` (mount local `models/`)
+  `requires_human_review` = true, `limitations`, and `top_contributions` top 5
+  signed local SHAP values; the saved operating threshold is the default cut-off)
+- UI: Next.js Early Signal dashboard (shows safeguards, drift check, and local SHAP drivers)
+- Containers: `docker compose up --build` (mount local `models/`; API and UI both run as non-root uid `1001`)

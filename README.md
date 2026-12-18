@@ -74,7 +74,7 @@ Same protocol: train-holdout search (PR-AUC), then outer-test F1 at a **train-se
 | **random_forest** (grid) | 0.557 | 0.500 | **0.45** | **0.607** |
 | xgboost (grid) | 0.551 | 0.533 | 0.55 | 0.500 |
 
-**Champion remains Random Forest.** LightGBM was skipped on Windows after a native crash during tuning; Linux CI may still exercise it. Summary: [`reports/bakeoff_holdout_summary.csv`](reports/bakeoff_holdout_summary.csv).
+**Champion remains Random Forest.** LightGBM hits a native C++ access violation (`LGBM_DatasetSetField`) on Windows during `fit()`, so LightGBM tuning and `tests/test_advanced_models.py::test_lightgbm_fit_on_train_predicts_test` skip on Windows and run on Linux CI (`ubuntu-latest`). Summary: [`reports/bakeoff_holdout_summary.csv`](reports/bakeoff_holdout_summary.csv).
 
 ### Phase 0 baseline (to beat)
 
@@ -98,7 +98,9 @@ Explanations are a first-class output of the pipeline (`src/student_risk/explain
 | **Global** | SHAP `TreeExplainer` → mean \|SHAP\| | Which features matter most across the evaluation set? |
 | **Model-agnostic check** | sklearn permutation importance | Does importance ranking hold when features are shuffled? |
 
-On the champion RF, top SHAP drivers include prior **failures**, **absences**, and related engineered ratios (e.g. `study_goout_ratio`). Full rankings:
+| **Local** | `explain_local_shap` → `/predict` `top_contributions` | Which top 5 features pushed *this* student's risk score up or down? |
+
+On the champion RF, top global SHAP drivers include prior **failures**, **absences**, and related engineered ratios (e.g. `study_goout_ratio`). Per-prediction signed SHAP contributions are returned by `/predict` (`top_contributions`) and displayed in the UI. Full rankings:
 
 - [`reports/shap_importance_random_forest_grid.csv`](reports/shap_importance_random_forest_grid.csv)
 - [`reports/permutation_importance_random_forest_grid.csv`](reports/permutation_importance_random_forest_grid.csv)
@@ -111,7 +113,7 @@ On the champion RF, top SHAP drivers include prior **failures**, **absences**, a
 python scripts/run_explainability.py
 ```
 
-**Reading tip:** Global bars explain the *model*, not a single student. Local (per-row) SHAP is available via the library helpers; the committed reports focus on global ranking for portfolio review.
+**Reading tip:** Global bars explain the *model* across the dataset, while `top_contributions` in `/predict` and the UI shows the top 5 signed SHAP values for a single student. Local values explain how the model scored those inputs, not causality.
 
 ---
 
@@ -137,7 +139,7 @@ python scripts/run_fairness_calibration.py --save-csv --save-figures   # add --n
 
 ### API response safeguards
 
-Every `/predict` response also carries `model_version`, `requires_human_review` (always `true`) and a `limitations` string, and the UI shows them next to the score. Categorical inputs are validated against the training data's allowed values, and the default threshold comes from the champion YAML (`operating_threshold`).
+Every `/predict` response also carries `model_version`, `requires_human_review` (always `true`), a `limitations` string, and `top_contributions` (top 5 signed local SHAP drivers), and the UI shows them next to the score. Categorical inputs are validated against the training data's allowed values, and the default threshold comes from the champion YAML (`operating_threshold`).
 
 ---
 
@@ -293,7 +295,7 @@ npm run dev
 
 ### 5. Docker
 
-Requires a local `models/student_risk_pipeline.joblib` (gitignored) for the joblib load path:
+Requires a local `models/student_risk_pipeline.joblib` (gitignored) for the joblib load path. Both containers (`docker/Dockerfile.api` and `docker/Dockerfile.frontend`) run as non-root uid/gid `1001`:
 
 ```bash
 docker compose up --build

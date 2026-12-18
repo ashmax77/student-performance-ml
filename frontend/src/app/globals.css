@@ -278,6 +278,49 @@ select {
   font-weight: 600;
 }
 
+.shap-block h3 {
+  margin: 0 0 0.4rem;
+  font-size: 0.95rem;
+}
+
+.shap-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  display: grid;
+  gap: 0.35rem;
+}
+
+.shap-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.35rem 0.6rem;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: #fff;
+  font-size: 0.88rem;
+}
+
+.shap-feature {
+  color: var(--ink);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+}
+
+.shap-value {
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+}
+
+.shap-value.increases_risk {
+  color: #9f1239;
+}
+
+.shap-value.decreases_risk {
+  color: #047857;
+}
+
 .placeholder {
   color: var(--ink-soft);
   margin: 0;
