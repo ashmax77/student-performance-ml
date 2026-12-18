@@ -37,7 +37,7 @@ Phase 0 Random Forest baseline (outer test): at-risk F1 **0.511**.
 
 Tuned RF + grid (default threshold 0.5): holdout F1 **≈ 0.500**.
 
-Train-selected threshold **0.45** (F1 objective): test F1 **≈ 0.607**.
+OOF train-selected threshold **0.36** (5-fold OOF, ≥70% catch target): test F1 **≈ 0.622** (recall **0.885**, precision **0.479**).
 
 Bake-off vs tuned XGBoost (same protocol): XGB selected-threshold test F1
 **0.500** — RF remains champion. LightGBM was skipped on Windows due to a

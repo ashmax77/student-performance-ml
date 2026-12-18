@@ -15,7 +15,6 @@ from student_risk.evaluate import DEFAULT_BEST_PARAMS_PATH  # noqa: E402
 from student_risk.fairness import (  # noqa: E402
     DEFAULT_CALIBRATION_FIGURE,
     DEFAULT_CALIBRATION_REPORT,
-    DEFAULT_OPERATING_THRESHOLD,
     DEFAULT_SLICE_REPORT,
     evaluate_fairness_and_calibration_from_yaml,
     plot_calibration_figure,
@@ -33,8 +32,11 @@ def main() -> None:
     parser.add_argument(
         "--threshold",
         type=float,
-        default=DEFAULT_OPERATING_THRESHOLD,
-        help="Operating threshold for slice metrics (default: 0.45).",
+        default=None,
+        help=(
+            "Operating threshold for slice metrics. Default: the threshold saved "
+            "in the champion YAML."
+        ),
     )
     parser.add_argument(
         "--save-csv",

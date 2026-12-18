@@ -443,9 +443,52 @@ def save_tune_result(
         "cv_splits": result.cv_splits,
         "best_params": result.best_params,
     }
+    # Re-running the search rewrites this file. Keep a previously saved operating
+    # threshold so it is not silently dropped; re-run threshold analysis if the
+    # model itself changed.
+    if path.exists():
+        kept_threshold = load_operating_threshold(path)
+        if kept_threshold is not None:
+            payload["operating_threshold"] = kept_threshold
     with path.open("w", encoding="utf-8") as handle:
         yaml.safe_dump(payload, handle, sort_keys=False)
     return path
+
+def load_operating_threshold(path: Path | str) -> float | None:
+    """
+    Return the decision threshold saved in a champion YAML, or None if absent.
+
+    The threshold is stored next to the model parameters so the API and the
+    fairness report use the same value. Values outside [0, 1] are rejected.
+    """
+    path = Path(path)
+    with path.open("r", encoding="utf-8") as handle:
+        payload = yaml.safe_load(handle)
+    if not isinstance(payload, dict) or "operating_threshold" not in payload:
+        return None
+    try:
+        value = float(payload["operating_threshold"])
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"operating_threshold must be a number: {path}") from exc
+    if not 0.0 <= value <= 1.0:
+        raise ValueError(f"operating_threshold must be between 0 and 1: {path}")
+    return value
+
+
+def write_operating_threshold(path: Path | str, threshold: float) -> Path:
+    """Save the operating threshold into a champion YAML, keeping all other keys."""
+    if not 0.0 <= float(threshold) <= 1.0:
+        raise ValueError("operating_threshold must be between 0 and 1.")
+    path = Path(path)
+    with path.open("r", encoding="utf-8") as handle:
+        payload = yaml.safe_load(handle)
+    if not isinstance(payload, dict):
+        raise ValueError(f"Expected a mapping in {path}, got {type(payload)!r}")
+    payload["operating_threshold"] = round(float(threshold), 4)
+    with path.open("w", encoding="utf-8") as handle:
+        yaml.safe_dump(payload, handle, sort_keys=False)
+    return path
+
 
 def load_tune_result(path: Path | str) -> dict[str, Any]:
     """Load a previously saved best-params YAML file."""

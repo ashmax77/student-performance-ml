@@ -169,18 +169,26 @@ def evaluate_fairness_and_calibration_from_yaml(
     config_path: Path | str | None = None,
     split: TrainTestSplit | None = None,
     *,
-    threshold: float = DEFAULT_OPERATING_THRESHOLD,
+    threshold: float | None = None,
     slice_columns: Iterable[str] = DEFAULT_SLICE_COLUMNS,
     n_bins: int = 10,
     random_state: int = RANDOM_STATE,
 ) -> dict[str, Any]:
-    """Fit champion YAML on train; score fairness slices + calibration on test."""
-    from .tuning import load_tune_result
+    """
+    Fit champion YAML on train; score fairness slices + calibration on test.
+
+    If ``threshold`` is None, the operating threshold saved in the YAML is used
+    (falling back to 0.45 only when the YAML has none).
+    """
+    from .tuning import load_operating_threshold, load_tune_result
 
     path = Path(config_path) if config_path is not None else DEFAULT_BEST_PARAMS_PATH
     if split is None:
         _, _, split = load_split_for_training(random_state=random_state)
     payload = load_tune_result(path)
+    if threshold is None:
+        saved = load_operating_threshold(path)
+        threshold = saved if saved is not None else DEFAULT_OPERATING_THRESHOLD
     pipeline = fit_tuned_advanced_pipeline(
         str(payload["model_name"]),
         dict(payload["best_params"]),

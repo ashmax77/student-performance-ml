@@ -2,10 +2,24 @@
 
 from __future__ import annotations
 
+from typing import Literal
+
 from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from student_risk.data import LEAKAGE_COLUMNS
 from student_risk.features import BASE_FEATURE_NAMES, FEATURE_SET_VERSION
+
+# Allowed answers for each text field. These must match the values in the
+# training data; tests/test_api.py checks that they do.
+SchoolCode = Literal["GP", "MS"]
+SexCode = Literal["F", "M"]
+AddressCode = Literal["U", "R"]
+FamilySizeCode = Literal["LE3", "GT3"]
+ParentStatusCode = Literal["T", "A"]
+JobCode = Literal["teacher", "health", "services", "at_home", "other"]
+ReasonCode = Literal["home", "reputation", "course", "other"]
+GuardianCode = Literal["mother", "father", "other"]
+YesNo = Literal["yes", "no"]
 
 
 class StudentFeatureRequest(BaseModel):
@@ -13,33 +27,34 @@ class StudentFeatureRequest(BaseModel):
     Base student attributes available at prediction time (feature set v1 inputs).
 
     Engineered columns are computed server-side. Grade columns G1/G2/G3 are rejected.
+    Text fields only accept the exact answers the model was trained on.
     """
 
     model_config = ConfigDict(extra="forbid")
 
-    school: str
-    sex: str
+    school: SchoolCode
+    sex: SexCode
     age: int = Field(..., ge=15, le=22)
-    address: str
-    famsize: str
-    Pstatus: str
+    address: AddressCode
+    famsize: FamilySizeCode
+    Pstatus: ParentStatusCode
     Medu: int = Field(..., ge=0, le=4)
     Fedu: int = Field(..., ge=0, le=4)
-    Mjob: str
-    Fjob: str
-    reason: str
-    guardian: str
+    Mjob: JobCode
+    Fjob: JobCode
+    reason: ReasonCode
+    guardian: GuardianCode
     traveltime: int = Field(..., ge=1, le=4)
     studytime: int = Field(..., ge=1, le=4)
     failures: int = Field(..., ge=0, le=4)
-    schoolsup: str
-    famsup: str
-    paid: str
-    activities: str
-    nursery: str
-    higher: str
-    internet: str
-    romantic: str
+    schoolsup: YesNo
+    famsup: YesNo
+    paid: YesNo
+    activities: YesNo
+    nursery: YesNo
+    higher: YesNo
+    internet: YesNo
+    romantic: YesNo
     famrel: int = Field(..., ge=1, le=5)
     freetime: int = Field(..., ge=1, le=5)
     goout: int = Field(..., ge=1, le=5)
@@ -51,7 +66,10 @@ class StudentFeatureRequest(BaseModel):
         default=None,
         ge=0.0,
         le=1.0,
-        description="Optional decision threshold (default 0.5; Phase 5 train-selected was 0.45).",
+        description=(
+            "Optional decision threshold. If omitted, the champion's saved "
+            "operating threshold is used."
+        ),
     )
 
     @model_validator(mode="before")
@@ -91,3 +109,4 @@ class HealthResponse(BaseModel):
     version: str | None = None
     feature_set_version: str = FEATURE_SET_VERSION
     default_threshold: float = 0.5
+    threshold_source: str | None = None

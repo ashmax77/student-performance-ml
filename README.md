@@ -14,8 +14,8 @@ Early-warning classifier for academically at-risk students on the UCI Student Pe
 | --- | --- |
 | **Task** | Binary `at_risk` where final grade `G3 < 10` |
 | **Champion** | Tuned Random Forest (`grid` on train holdout) |
-| **Operating threshold** | **0.45** (selected on train for F1) |
-| **Outer-test F1 @ 0.45** | **0.607** (beats Phase 0 RF F1 **0.511**) |
+| **Operating threshold** | **0.36** (5-fold OOF train, ≥70% catch target; stored in champion YAML) |
+| **Outer-test F1 @ 0.36** | **0.622** (recall **0.885**, beats Phase 0 RF F1 **0.511**) |
 | **Outer-test F1 @ 0.5** | 0.500 |
 | **Leakage rule** | No `G1` / `G2` / `G3` in model inputs |
 | **Explainability** | TreeSHAP mean \|SHAP\| + permutation importance |
@@ -53,14 +53,14 @@ Research questions this repo answers with committed artifacts:
 | Setting | Precision | Recall | F1 | ROC-AUC | PR-AUC |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | RF + grid @ threshold **0.5** | 0.61 | 0.42 | 0.500 | 0.764 | 0.602 |
-| RF + grid @ threshold **0.45** (train-selected) | 0.57 | 0.65 | **0.607** | 0.764 | 0.602 |
+| RF + grid @ threshold **0.36** (5-fold OOF, 70% catch target) | 0.48 | 0.88 | **0.622** | 0.764 | 0.602 |
 | Phase 0 RF baseline @ 0.5 | 0.57 | 0.46 | 0.511 | 0.692 | — |
 
 Reproduce:
 
 ```bash
 python scripts/run_final_holdout.py --save-csv --save-figures
-python scripts/run_threshold_analysis.py --save-csv
+python scripts/run_threshold_analysis.py --catch-target 0.70 --save-threshold --save-csv
 ```
 
 Artifacts: [`reports/final_holdout_metrics.csv`](reports/final_holdout_metrics.csv), [`reports/threshold_selected.csv`](reports/threshold_selected.csv), figures under [`reports/figures/`](reports/figures/).
@@ -117,7 +117,7 @@ python scripts/run_explainability.py
 
 ## Fairness slices & calibration
 
-Illustrative diagnostics on the champion RF @ threshold **0.45** — **not** a formal fairness audit.
+Illustrative diagnostics on the champion RF @ threshold **0.36** — **not** a formal fairness audit.
 
 | Artifact | Path |
 | --- | --- |
@@ -157,7 +157,7 @@ flowchart LR
 
 - **Anti-leakage:** preprocess / resample / select **inside** training folds only; never fit on the outer test set before evaluation.
 - **Prediction-time features:** engineered ratios and bins use attributes available without period grades.
-- **Train-selected threshold:** operating point chosen on train (F1 by default), scored once on the held-out test set.
+- **OOF train-selected threshold:** operating point chosen on 5-fold out-of-fold training predictions (70% catch target → `0.36`), stored in the champion YAML and scored once on the held-out test set.
 - **Single champion path:** best-params YAML → refit → joblib / MLflow `models:/student_risk_model@champion` → API / UI.
 
 Model card (intended use, metrics, ethics): [`docs/model_card.md`](docs/model_card.md).

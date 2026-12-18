@@ -23,7 +23,8 @@ from fastapi.testclient import TestClient  # noqa: E402
 from api.main import app  # noqa: E402
 from student_risk.features import BASE_FEATURE_NAMES  # noqa: E402
 from student_risk.models import load_split_for_training  # noqa: E402
-from student_risk.serving import predict_at_risk  # noqa: E402
+from student_risk.serving import DEFAULT_CHAMPION_CONFIG_PATH, predict_at_risk  # noqa: E402
+from student_risk.tuning import load_operating_threshold  # noqa: E402
 
 
 class ApiServingTests(unittest.TestCase):
@@ -64,15 +65,30 @@ class ApiServingTests(unittest.TestCase):
         self.assertEqual(body["at_risk"], bool(body["predicted_class"]))
         self.assertGreaterEqual(body["probability"], 0.0)
         self.assertLessEqual(body["probability"], 1.0)
-        self.assertEqual(body["threshold"], 0.5)
+        # No threshold in the request → the champion's saved operating threshold.
+        self.assertEqual(body["threshold"], load_operating_threshold(DEFAULT_CHAMPION_CONFIG_PATH))
         self.assertEqual(body["feature_set_version"], "v1")
 
     def test_predict_respects_custom_threshold(self):
-        payload = {**self.payload, "threshold": 0.45}
+        payload = {**self.payload, "threshold": 0.3}
         with TestClient(app) as client:
             response = client.post("/predict", json=payload)
         self.assertEqual(response.status_code, 200)
-        self.assertEqual(response.json()["threshold"], 0.45)
+        self.assertEqual(response.json()["threshold"], 0.3)
+
+    def test_health_reports_saved_threshold_and_its_source(self):
+        with TestClient(app) as client:
+            body = client.get("/health").json()
+        self.assertEqual(body["default_threshold"], load_operating_threshold(DEFAULT_CHAMPION_CONFIG_PATH))
+        self.assertEqual(body["threshold_source"], "config:best_params_random_forest_grid.yaml")
+
+    def test_predict_rejects_unknown_text_answers(self):
+        for field, bad_value in (("school", "XYZ"), ("sex", "X"), ("schoolsup", "maybe")):
+            with self.subTest(field=field):
+                payload = {**self.payload, field: bad_value}
+                with TestClient(app) as client:
+                    response = client.post("/predict", json=payload)
+                self.assertEqual(response.status_code, 422)
 
     def test_predict_rejects_grade_leakage(self):
         payload = {**self.payload, "G3": 10}

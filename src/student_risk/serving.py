@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Any, Mapping
 
@@ -21,6 +21,9 @@ DEFAULT_PREDICT_THRESHOLD = 0.5
 
 DEFAULT_JOBLIB_PATH = PROJECT_ROOT / "models" / "student_risk_pipeline.joblib"
 DEFAULT_MODEL_URI = f"models:/{DEFAULT_REGISTERED_MODEL_NAME}@{DEFAULT_MODEL_ALIAS}"
+DEFAULT_CHAMPION_CONFIG_PATH = (
+    PROJECT_ROOT / "configs" / "best_params_random_forest_grid.yaml"
+)
 
 
 @dataclass(frozen=True)
@@ -33,6 +36,9 @@ class LoadedModel:
     registered_model_name: str | None = None
     alias: str | None = None
     version: str | None = None
+    # Threshold used when a request does not set one, and where it came from.
+    default_threshold: float = DEFAULT_PREDICT_THRESHOLD
+    threshold_source: str = "fallback_default"
 
 
 def _load_from_mlflow(
@@ -87,7 +93,47 @@ def _load_from_joblib(path: Path) -> LoadedModel:
     )
 
 
+def load_configured_threshold(
+    config_path: Path | str | None = None,
+) -> tuple[float, str]:
+    """
+    Read the champion's saved operating threshold from its config file.
+
+    Returns ``(threshold, source)``. If the file has no threshold, falls back to
+    0.5 and says so in ``source`` so the health endpoint shows it.
+    """
+    from .tuning import load_operating_threshold
+
+    path = Path(config_path) if config_path is not None else DEFAULT_CHAMPION_CONFIG_PATH
+    try:
+        value = load_operating_threshold(path)
+    except FileNotFoundError:
+        value = None
+    if value is None:
+        return DEFAULT_PREDICT_THRESHOLD, "fallback_default"
+    return value, f"config:{path.name}"
+
+
 def load_champion_model(
+    *,
+    model_uri: str | None = None,
+    joblib_path: Path | str | None = None,
+    tracking_uri: str | Path | None = None,
+    prefer_mlflow: bool = True,
+    config_path: Path | str | None = None,
+) -> LoadedModel:
+    """Load the champion pipeline and attach its saved operating threshold."""
+    loaded = _load_champion_pipeline(
+        model_uri=model_uri,
+        joblib_path=joblib_path,
+        tracking_uri=tracking_uri,
+        prefer_mlflow=prefer_mlflow,
+    )
+    threshold, source = load_configured_threshold(config_path)
+    return replace(loaded, default_threshold=threshold, threshold_source=source)
+
+
+def _load_champion_pipeline(
     *,
     model_uri: str | None = None,
     joblib_path: Path | str | None = None,

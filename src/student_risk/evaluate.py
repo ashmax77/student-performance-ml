@@ -16,7 +16,12 @@ from sklearn.metrics import (
     recall_score,
     roc_auc_score,
 )
-from sklearn.model_selection import StratifiedKFold, cross_validate, learning_curve
+from sklearn.model_selection import (
+    StratifiedKFold,
+    cross_val_predict,
+    cross_validate,
+    learning_curve,
+)
 
 from .data import PROJECT_ROOT
 from .models import (
@@ -37,6 +42,8 @@ DEFAULT_BEST_PARAMS_PATH = (
 )
 DEFAULT_FIGURES_DIR = PROJECT_ROOT / "reports" / "figures"
 DEFAULT_THRESHOLD_GRID = tuple(round(t, 2) for t in np.linspace(0.05, 0.95, 19))
+# Finer grid (0.01 steps) for catch-target selection, so cut-offs like 0.36 can be found.
+FINE_THRESHOLD_GRID = tuple(round(float(t), 2) for t in np.arange(0.01, 0.991, 0.01))
 DEFAULT_CV_SCORING = {
     "f1": make_scorer(f1_score, zero_division=0),
     "precision": make_scorer(precision_score, zero_division=0),
@@ -379,6 +386,45 @@ def select_operating_threshold(
         "objective_value": float(best[objective]),
     }
 
+def select_threshold_for_catch_target(
+    curve: pd.DataFrame,
+    target: float,
+    *,
+    n_positive: int,
+) -> dict[str, float | int | str]:
+    """
+    Pick the cut-off that catches at least ``target`` share of at-risk students.
+
+    Among cut-offs that reach the target, take the highest one, because a higher
+    cut-off flags fewer students for the same catch rate.
+    """
+    if not 0.0 < target <= 1.0:
+        raise ValueError("catch target must be in (0, 1].")
+    if n_positive <= 0:
+        raise ValueError("n_positive must be positive.")
+    reaching = curve[curve["recall"] >= target - 1e-9]
+    if reaching.empty:
+        raise ValueError(f"No threshold on the grid reaches a catch rate of {target}.")
+    best = reaching.sort_values(
+        ["threshold"], ascending=False, kind="mergesort"
+    ).iloc[0]
+    caught_count = int(round(float(best["recall"]) * n_positive))
+    fp = int(best["false_positives"])
+    return {
+        "threshold": float(best["threshold"]),
+        "precision": float(best["precision"]),
+        "recall": float(best["recall"]),
+        "f1": float(best["f1"]),
+        "caught": caught_count,
+        "false_positives": fp,
+        "false_alarms_per_catch": float(fp / caught_count) if caught_count else float("nan"),
+        "false_positive_rate": float(best["false_positive_rate"]),
+        "predicted_positive_rate": float(best["predicted_positive_rate"]),
+        "objective": f"catch_target_{target:.2f}",
+        "objective_value": float(best["recall"]),
+    }
+
+
 def metrics_at_threshold(
     y_true: pd.Series,
     y_proba,
@@ -396,6 +442,41 @@ def metrics_at_threshold(
     base["predicted_positive_rate"] = float(pred.mean())
     return base
 
+def out_of_fold_train_proba(
+    model_name: str,
+    best_params: dict[str, Any],
+    split: TrainTestSplit | None = None,
+    *,
+    random_state: int = RANDOM_STATE,
+    n_splits: int = N_CV_SPLITS,
+) -> np.ndarray:
+    """
+    Honest probabilities for every training student.
+
+    Each training student is scored by a model that was NOT trained on that
+    student: the training set is split into ``n_splits`` folds, a model is
+    trained on the other folds and scores the held-out fold, and this repeats
+    until every student has been scored once. The outer test set is never used.
+    """
+    if split is None:
+        _, _, split = load_split_for_training(random_state=random_state)
+
+    pipeline = build_advanced_pipelines(
+        split.X_train,
+        split.y_train,
+        random_state=random_state,
+    )[model_name].set_params(**best_params)
+    cv = make_stratified_kfold(n_splits=n_splits, random_state=random_state)
+    proba = cross_val_predict(
+        pipeline,
+        split.X_train,
+        split.y_train,
+        cv=cv,
+        method="predict_proba",
+    )
+    return np.asarray(proba[:, 1], dtype=float)
+
+
 def analyze_thresholds_for_tuned_model(
     model_name: str,
     best_params: dict[str, Any],
@@ -405,10 +486,22 @@ def analyze_thresholds_for_tuned_model(
     thresholds: tuple[float, ...] | list[float] | np.ndarray | None = None,
     objective: str = "f1",
     tuner: str | None = None,
+    catch_target: float | None = None,
 ) -> dict[str, Any]:
+    """
+    Pick the cut-off on out-of-fold training predictions, then score the test set once.
+
+    The cut-off is chosen from ``train_curve``, which uses out-of-fold probabilities
+    (each training student scored by a model that did not see them). If
+    ``catch_target`` is given, the cut-off is the highest one that catches at least
+    that share of at-risk training students; otherwise ``objective`` is maximized.
+    The in-sample curve is kept as ``train_in_sample_curve`` for comparison only.
+    """
 
     if split is None:
         _, _, split = load_split_for_training(random_state=random_state)
+    if catch_target is not None and thresholds is None:
+        thresholds = FINE_THRESHOLD_GRID
 
     pipeline = fit_tuned_advanced_pipeline(
         model_name,
@@ -416,16 +509,32 @@ def analyze_thresholds_for_tuned_model(
         split,
         random_state=random_state,
     )
-    train_proba = pipeline.predict_proba(split.X_train)[:, 1]
+    in_sample_proba = pipeline.predict_proba(split.X_train)[:, 1]
+    oof_train_proba = out_of_fold_train_proba(
+        model_name,
+        best_params,
+        split,
+        random_state=random_state,
+    )
     test_proba = pipeline.predict_proba(split.X_test)[:, 1]
 
     train_curve = compute_threshold_curve(
-        split.y_train, train_proba, thresholds=thresholds
+        split.y_train, oof_train_proba, thresholds=thresholds
+    )
+    train_in_sample_curve = compute_threshold_curve(
+        split.y_train, in_sample_proba, thresholds=thresholds
     )
     test_curve = compute_threshold_curve(
         split.y_test, test_proba, thresholds=thresholds
     )
-    selection = select_operating_threshold(train_curve, objective=objective)
+    if catch_target is not None:
+        selection = select_threshold_for_catch_target(
+            train_curve,
+            catch_target,
+            n_positive=int(split.y_train.sum()),
+        )
+    else:
+        selection = select_operating_threshold(train_curve, objective=objective)
     selected_threshold = float(selection["threshold"])
 
     test_at_selected = metrics_at_threshold(
@@ -438,8 +547,8 @@ def analyze_thresholds_for_tuned_model(
             {
                 "model": model_name,
                 "tuner": tuner if tuner is not None else "",
-                "selection_split": "train",
-                "selection_objective": objective,
+                "selection_split": "train_out_of_fold",
+                "selection_objective": str(selection["objective"]),
                 **test_at_selected,
             }
         ]
@@ -450,6 +559,7 @@ def analyze_thresholds_for_tuned_model(
         "model_name": model_name,
         "tuner": tuner if tuner is not None else "",
         "train_curve": train_curve,
+        "train_in_sample_curve": train_in_sample_curve,
         "test_curve": test_curve,
         "selection": selection,
         "test_at_selected": test_at_selected,
@@ -464,6 +574,7 @@ def analyze_thresholds_from_yaml(
     random_state: int = RANDOM_STATE,
     thresholds: tuple[float, ...] | list[float] | np.ndarray | None = None,
     objective: str = "f1",
+    catch_target: float | None = None,
 ) -> dict[str, Any]:
     from .tuning import load_tune_result
 
@@ -477,6 +588,7 @@ def analyze_thresholds_from_yaml(
         thresholds=thresholds,
         objective=objective,
         tuner=str(payload.get("tuner", "")),
+        catch_target=catch_target,
     )
 
 
@@ -740,7 +852,7 @@ def save_final_evaluation_figures_from_yaml(
         paths["threshold_fp"] = plot_threshold_fp_figure(
             analysis["train_curve"],
             output_path=fig_dir / f"threshold_fp_tradeoff_{label}.png",
-            title=f"Train threshold sweep — FP vs cut-off ({model_name})",
+            title=f"Out-of-fold train threshold sweep — FP vs cut-off ({model_name})",
             selected_threshold=float(analysis["selection"]["threshold"]),
         )
     return paths

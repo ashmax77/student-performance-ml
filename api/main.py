@@ -94,7 +94,8 @@ def health() -> HealthResponse:
         alias=model.alias,
         version=model.version,
         feature_set_version=FEATURE_SET_VERSION,
-        default_threshold=DEFAULT_PREDICT_THRESHOLD,
+        default_threshold=model.default_threshold,
+        threshold_source=model.threshold_source,
     )
 
 
@@ -108,8 +109,9 @@ def meta() -> HealthResponse:
 def predict(request: StudentFeatureRequest) -> PredictResponse:
     """Return at-risk class + probability for one student (v1 features, no grades)."""
     loaded = get_loaded_model()
+    # A threshold in the request wins; otherwise use the champion's saved threshold.
     threshold = (
-        DEFAULT_PREDICT_THRESHOLD if request.threshold is None else float(request.threshold)
+        loaded.default_threshold if request.threshold is None else float(request.threshold)
     )
     try:
         result = predict_at_risk(
